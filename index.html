@@ -1,0 +1,815 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#131c26">
+<meta name="referrer" content="no-referrer">
+<title>Arena de Cartas</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Inter:wght@400;500;600&display=swap">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+img{max-width:100%}
+[hidden]:not([hidden=until-found i]){display:none!important}
+/* Layout: mesa em coluna única (bot em cima, você embaixo) com painel de registro à direita em telas largas. */
+:root {
+  --table: #131c26;
+  --table-hi: #192431;
+  --panel: #1f2d3b;
+  --panel-hi: #2a3b4c;
+  --line: #35495c;
+  --fg: #e8edf2;
+  --muted: #98aabb;
+  --gold: #e9b949;
+  --gold-ink: #2b1e00;
+  --fire: #e2653a;
+  --forest: #5aa86b;
+  --steel: #8ca3ba;
+  --danger: #f0595e;
+  --heal: #4fd093;
+  --move: #4ca9ff;
+  --melee: #e3eaf2;
+  --ranged: #bba4ff;
+  --auto: #ff9f8a;
+  --manual: #ffd96a;
+  --type-ink: #141b26;
+  --font-display: "Bricolage Grotesque", "Trebuchet MS", system-ui, sans-serif;
+  --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --gap: 8px;
+  --avail: calc(100vw - 32px);
+  /* Altura de tudo que não é tabuleiro (barra, heróis, faixa do meio, mão). O resto da tela vira 4 fileiras de criaturas. */
+  --chrome: 488px;
+  /* Altura da faixa de armadilhas de cada lado. */
+  --trh: 20px;
+  --tw: clamp(46px, min(calc((var(--avail) - 20px - 2 * var(--gap)) / 3), calc((100vh - var(--chrome)) / 5.7)), 112px);
+  --cw: clamp(96px, min(24vw, 16vh), 140px);
+  color-scheme: dark;
+}
+@media (min-width: 760px) {
+  :root { --avail: calc(100vw - 32px - 232px); --chrome: 400px; }
+}
+@media (min-width: 1100px) {
+  :root { --avail: calc(100vw - 32px - 232px - 316px); }
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  background: var(--table);
+  color: var(--fg);
+  font: 14px/1.4 var(--font-body);
+  padding-block: 0;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  overflow: hidden;
+}
+#app, #view { height: 100%; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+button:disabled { cursor: not-allowed; }
+:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+h1, h2, h3 { font-family: var(--font-display); margin: 0; text-wrap: balance; }
+.vh { position: absolute; opacity: 0; pointer-events: none; }
+
+.f-fire { --f: var(--fire); }
+.f-forest { --f: var(--forest); }
+.f-neutral { --f: var(--steel); }
+
+/* ── Botões e chips ───────────────────────────── */
+.btn {
+  padding: 9px 14px; border-radius: 8px; font-weight: 600;
+  background: var(--panel-hi); border: 1px solid var(--line);
+}
+.btn:hover:not(:disabled) { border-color: var(--muted); }
+.btn.primary { background: var(--gold); color: var(--gold-ink); border-color: transparent; }
+.btn.primary:disabled { background: var(--panel-hi); color: var(--muted); border: 1px solid var(--line); }
+.btn.quiet { background: transparent; }
+.chip {
+  padding: 6px 12px; border-radius: 999px; font-size: 13px;
+  background: var(--panel); border: 1px solid var(--line);
+}
+.chip[aria-pressed="true"] { background: var(--gold); color: var(--gold-ink); border-color: var(--gold); }
+
+/* ── Tela inicial e catálogo ──────────────────── */
+.screen { height: 100%; overflow-y: auto; padding-block: 28px 40px; }
+.wrap { max-width: 760px; margin: 0 auto; display: grid; gap: 22px; }
+.wrap.wide { max-width: 1040px; }
+.hero-title { font-size: clamp(30px, 6vw, 46px); line-height: 1.02; letter-spacing: -0.02em; }
+.lead { color: var(--muted); max-width: 56ch; margin: 8px 0 0; font-size: 15px; }
+.field { display: grid; gap: 8px; min-width: 0; align-content: start; }
+.field > .lbl { font: 600 12px var(--font-display); letter-spacing: 0.09em; text-transform: uppercase; color: var(--muted); }
+.hint { color: var(--muted); font-size: 12.5px; margin: 0; }
+.field.wide { grid-column: 1 / -1; }
+.field.wide .hint { max-width: 76ch; }
+
+.decks { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+.deckopt {
+  display: grid; gap: 10px; padding: 14px; border-radius: 12px; cursor: pointer; min-width: 0;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--f) 22%, var(--panel)), var(--panel) 70%);
+  border: 2px solid var(--line);
+}
+.deckopt:hover { border-color: color-mix(in srgb, var(--f) 55%, var(--line)); }
+input:checked + .deckopt { border-color: var(--f); box-shadow: 0 0 0 3px color-mix(in srgb, var(--f) 30%, transparent); }
+input:focus-visible + .deckopt, input:focus-visible + .seg { outline: 2px solid var(--gold); outline-offset: 2px; }
+.deckopt h3 { font-size: 20px; }
+.deckopt p { margin: 0; color: var(--muted); font-size: 13px; }
+.deckmeta { font-size: 12px; color: var(--muted); }
+.spread { display: grid; gap: 4px; font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.spread small { font-size: 11.5px; color: var(--fg); }
+.spread div { display: grid; grid-template-columns: 66px minmax(0, 1fr) 2ch; gap: 8px; align-items: center; }
+.spread i { display: block; height: 7px; background: var(--f); border-radius: 0 3px 3px 0; min-width: 2px; }
+.spread b { text-align: right; color: var(--fg); font-weight: 600; }
+
+.segs { display: flex; flex-wrap: wrap; gap: 8px; }
+.seg {
+  padding: 8px 14px; border-radius: 8px; cursor: pointer; font-weight: 600;
+  background: var(--panel); border: 1px solid var(--line);
+}
+input:checked + .seg { background: var(--gold); color: var(--gold-ink); border-color: var(--gold); }
+.opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 18px; }
+.input {
+  padding: 9px 12px; border-radius: 8px; background: var(--panel); border: 1px solid var(--line);
+  color: var(--fg); font: inherit; width: 100%; max-width: 280px;
+}
+.actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.rules { color: var(--muted); font-size: 12.5px; }
+
+.cat-section { display: grid; gap: 12px; }
+.cat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(144px, 1fr)); gap: 18px 14px; }
+.cat-grid .card { --cw: 100%; width: 100%; cursor: default; }
+
+/* ── Guia de ataque ───────────────────────────── */
+.guide { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px 24px; }
+.rulelist { display: grid; gap: 10px; align-content: start; min-width: 0; }
+.rule { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 10px; align-items: start; }
+.rule p { margin: 0; font-size: 13px; color: var(--muted); }
+.rule b { color: var(--fg); font-weight: 600; }
+.badge { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 5px; background: var(--t, var(--panel)); color: var(--type-ink); }
+.badge.ranged { border-radius: 50%; }
+.badge.dir { background: var(--panel); color: var(--gold); border: 1px solid var(--line); }
+.badge svg { width: 20px; height: 20px; }
+.guide > .hint { grid-column: 1 / -1; max-width: 76ch; }
+.energyrule { grid-column: 1 / -1; display: flex; gap: 12px; align-items: flex-start; }
+.energyrule p { margin: 0; font-size: 13px; color: var(--muted); max-width: 76ch; }
+.energyrule b { color: var(--fg); font-weight: 600; }
+.energyrule .orbs { display: flex; gap: 4px; flex: 0 0 auto; }
+.energyrule .orb { width: 24px; height: 24px; }
+.trapicons i { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 5px; color: var(--type-ink); }
+.trapicons i:first-child { background: var(--auto); }
+.trapicons i:last-child { background: var(--manual); }
+.trapicons svg { width: 17px; height: 17px; }
+.trapicons svg:not(.line) { fill: currentColor; }
+
+/* ── Energia ──────────────────────────────────── */
+/* Uma bolinha por energia: cheia = ligada (ou pedida, na carta); vazada = ainda falta. */
+.orb {
+  display: grid; place-items: center; flex: 0 0 auto; border-radius: 50%; font-style: normal;
+  background: var(--f); color: var(--type-ink); box-shadow: 0 0 0 1.5px #000a;
+}
+.orb svg { width: 72%; height: 72%; fill: currentColor; }
+.orb.empty { background: #000b; color: color-mix(in srgb, var(--f) 80%, #fff); box-shadow: inset 0 0 0 1.5px var(--f), 0 0 0 1px #000a; }
+.orb.empty svg { opacity: 0.55; }
+.ecost { position: absolute; display: flex; gap: 2cqw; }
+.card .ecost { left: 3cqw; bottom: 3cqw; }
+.card .ecost .orb { width: 14cqw; height: 14cqw; }
+.orb.big { width: 38cqw; height: 38cqw; box-shadow: 0 0 0 2cqw #0005, 0 0 9cqw var(--f); }
+
+/* ── Cartas e criaturas ───────────────────────── */
+.card, .tile {
+  position: relative; display: block; container-type: inline-size; text-align: left;
+  aspect-ratio: 5 / 7; border-radius: 9px;
+  border: 1.5px solid color-mix(in srgb, var(--f) 65%, #000);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--f) 34%, var(--panel)), var(--panel) 58%);
+  box-shadow: 0 2px 8px #0006;
+  transition: transform 0.15s, box-shadow 0.15s, opacity 0.15s, filter 0.15s;
+}
+.card { width: var(--cw); flex: 0 0 auto; }
+.tile { width: var(--tw); }
+.in { position: absolute; inset: 0; padding: 6cqw 6cqw 11cqw; display: flex; flex-direction: column; gap: 3cqw; min-height: 0; }
+/* O texto termina acima dos círculos de ataque e vida. */
+.card .in.creature { padding-bottom: 16.5cqw; }
+/* A inicial vai para a direita, livre das bolinhas de energia. */
+.card .in.creature .art { justify-items: end; padding-right: 7cqw; }
+.cname {
+  display: flex; align-items: center; justify-content: center; text-align: center; min-height: 21cqw;
+  font: 700 9.6cqw/1.12 var(--font-display); text-wrap: balance;
+}
+.art {
+  position: relative; flex: 1; min-height: 0; border-radius: 6px; display: grid; place-items: center; overflow: hidden;
+  background: radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--f) 55%, #000), color-mix(in srgb, var(--f) 18%, #0a1118));
+}
+.mono { font: 800 40cqw/1 var(--font-display); color: #fff; opacity: 0.28; }
+.card .in.creature .mono { font-size: 28cqw; }
+.kind { font: 600 6.4cqw/1.1 var(--font-body); letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.ctext { font-size: 7.4cqw; line-height: 1.22; min-height: 27cqw; color: var(--fg); }
+
+/* ── Armadilhas ───────────────────────────────── */
+/* Na carta: selo de disparo (a mesma largura do selo de tipo das criaturas). */
+.ttype {
+  display: flex; align-items: center; justify-content: center; gap: 3cqw; padding: 1.8cqw 2cqw; border-radius: 2cqw;
+  color: var(--type-ink); font: 700 7.2cqw/1.1 var(--font-body); white-space: nowrap;
+}
+.ttype.auto { background: var(--auto); }
+.ttype.manual { background: var(--manual); }
+.ttype svg { width: 10cqw; height: 10cqw; flex: 0 0 auto; }
+.ttype svg:not(.line) { fill: currentColor; }
+.in.trap .kind { text-align: center; }
+.tmark { display: grid; place-items: center; }
+.tmark svg { width: 46cqw; height: 46cqw; fill: #fff; opacity: 0.55; }
+
+/* No campo: uma faixa fina atrás de cada lado, alinhada com as colunas. */
+.row.traps { height: var(--trh); }
+.row.traps.mine { margin-top: -4px; }
+.row.traps.foe { margin-bottom: -4px; }
+.tcell {
+  display: flex; align-items: center; justify-content: center; gap: 3px; width: var(--tw); height: var(--trh);
+  min-width: 0; overflow: hidden; padding: 0 2px; border-radius: 6px; white-space: nowrap; container-type: inline-size;
+  border: 1.5px dashed color-mix(in srgb, var(--line) 55%, transparent);
+  font: 600 clamp(8.5px, calc(var(--tw) * 0.115), 11px)/1 var(--font-body);
+}
+.tcell span { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.tcell svg { width: clamp(9px, calc(var(--tw) * 0.15), 12px); height: clamp(9px, calc(var(--tw) * 0.15), 12px); flex: 0 0 auto; }
+.tcell svg:not(.line) { fill: currentColor; }
+.tcell.mine { border: 1.5px solid color-mix(in srgb, var(--f) 80%, #fff); background: color-mix(in srgb, var(--f) 32%, var(--panel)); }
+.tcell.mine svg { color: var(--manual); }
+.tcell.mine svg.line { color: var(--auto); }
+.tcell.mine.ready { box-shadow: 0 0 0 2px var(--gold), 0 0 12px color-mix(in srgb, var(--gold) 60%, transparent); }
+.tcell.mine.selected { background: var(--gold); color: var(--gold-ink); border-color: var(--gold); }
+.tcell.mine.selected svg { color: var(--gold-ink); }
+/* Em casas muito estreitas cabe uma coisa só: o nome na sua, o ícone na virada. */
+@container (max-width: 52px) {
+  .tcell.mine svg, .tcell.facedown span { display: none; }
+  .tcell span { font-size: 7.5px; letter-spacing: -0.02em; }
+}
+/* Virada para baixo: o dorso é igual para todas. */
+.tcell.facedown {
+  border: 1.5px solid #9a86c4; color: #e5dbff;
+  background: repeating-linear-gradient(45deg, #3d3157 0 5px, #2e2542 5px 10px);
+}
+.tcell.open { border: 2px solid var(--gold); color: var(--gold); background: color-mix(in srgb, var(--gold) 14%, transparent); animation: pulse 1.1s ease-in-out infinite; outline: 2px solid var(--gold); outline-offset: 1px; }
+.board [data-col].trapcol { cursor: pointer; }
+.board .slot.trapcol, .board .tile.trapcol { box-shadow: 0 0 0 2px color-mix(in srgb, var(--gold) 55%, transparent); }
+/* Escolha da coluna por onde atacar o herói. */
+.slot.lanepick, .tcell.lanepick { outline: 3px solid var(--gold); outline-offset: 1px; animation: pulse 1.1s ease-in-out infinite; cursor: pointer; }
+.slot.lanepick { border-style: solid; border-color: var(--gold); background: color-mix(in srgb, var(--gold) 14%, transparent) !important; }
+.tcell.lanepick:not(.facedown) { border: 1.5px solid var(--gold); color: var(--gold); }
+/* Ataque esperando a sua resposta. */
+.tile.attacking { outline: 3px solid var(--danger); outline-offset: 2px; filter: none; z-index: 2; }
+.tile.threatened, .hero.threatened { outline: 3px dashed var(--danger); outline-offset: 2px; }
+
+/* ── Tipo de ataque e direção ─────────────────── */
+svg.line { fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.melee { --t: var(--melee); }
+.ranged { --t: var(--ranged); }
+/* Corpo a corpo tem selo de cantos retos; distância, selo arredondado. A forma repete a diferença de cor. */
+.atype {
+  display: flex; align-items: center; justify-content: center; gap: 3cqw; padding: 1.8cqw 2cqw; border-radius: 2cqw;
+  background: var(--t); color: var(--type-ink); font: 700 7.2cqw/1.1 var(--font-body); white-space: nowrap;
+}
+.atype.ranged { border-radius: 999px; }
+.atype svg { width: 10cqw; height: 10cqw; flex: 0 0 auto; }
+.aim { display: flex; align-items: center; justify-content: center; gap: 2.5cqw; color: var(--fg); font: 600 6.6cqw/1.1 var(--font-body); white-space: nowrap; }
+.aim svg { width: 11cqw; height: 11cqw; flex: 0 0 auto; color: var(--gold); }
+.token { position: absolute; right: 3cqw; top: 3cqw; padding: 1cqw 3cqw; border-radius: 999px; background: #000a; font: 600 6cqw/1.3 var(--font-body); }
+.atk, .hp {
+  position: absolute; bottom: -3cqw; width: 19cqw; height: 19cqw; border-radius: 50%;
+  font: 800 11.5cqw/19cqw var(--font-display); text-align: center; box-shadow: 0 0 0 1.5px #0008;
+}
+.atk { left: -3cqw; background: var(--gold); color: var(--gold-ink); }
+.hp { right: -3cqw; background: var(--danger); color: #fff; }
+.hp.hurt { background: #ff9a9d; color: #4a0508; }
+.hp.buffed { background: var(--heal); color: #042a18; }
+
+.card.static { cursor: default; }
+button.card:hover:not(.selected) { transform: translateY(-8px); }
+.card.playable { box-shadow: 0 0 0 2px color-mix(in srgb, var(--gold) 75%, transparent), 0 4px 14px #0008; }
+.card.unplayable { opacity: 0.6; filter: saturate(0.6); }
+.card.selected { transform: translateY(-16px); box-shadow: 0 0 0 3px var(--gold), 0 12px 26px #000a; }
+
+.tile .in { padding: 5cqw; gap: 2cqw; }
+.tile .cname { font: 700 max(7.5px, 12cqw)/1.1 var(--font-display); min-height: 0; }
+.tile .mono { font-size: 46cqw; }
+.tile .atk, .tile .hp { width: 24cqw; height: 24cqw; font: 800 max(10px, 14.5cqw)/24cqw var(--font-display); }
+.tile .atk, .tile .hp { bottom: -4cqw; }
+.tile .atk { left: -4cqw; }
+.tile .hp { right: -4cqw; }
+.tile .in { padding-bottom: 15cqw; }
+.tile .type {
+  position: absolute; left: 2cqw; top: 2cqw; display: grid; place-items: center;
+  width: max(14px, 28cqw); height: max(14px, 28cqw); border-radius: 4cqw;
+  background: var(--t); color: var(--type-ink); box-shadow: 0 0 0 1.5px #0008;
+}
+.tile .type.ranged { border-radius: 50%; }
+.tile .type svg { width: 76%; height: 76%; }
+.type svg:not(.line), .atype svg:not(.line), .badge svg:not(.line) { fill: currentColor; }
+/* No campo, as energias empilham no canto oposto ao selo de tipo. */
+.tile .ecost { right: 2cqw; top: 2cqw; flex-direction: column; gap: 3cqw; }
+.tile .ecost .orb { width: max(7px, 18cqw); height: max(7px, 18cqw); }
+.tile.unpowered .atk { background: #8b8f96; color: #14181d; }
+/* Três colunas do campo inimigo: acesas as que a criatura alcança de onde está. */
+.reach { position: absolute; left: 50%; bottom: 4cqw; transform: translateX(-50%); display: flex; gap: 2cqw; }
+.reach i { width: 12cqw; height: 7cqw; border-radius: 1.5cqw; background: #0008; box-shadow: inset 0 0 0 1px #ffffff40; }
+.reach i.on { background: var(--t); box-shadow: none; }
+.melee .reach i, .ranged .reach i { flex: 0 0 auto; }
+.tags { position: absolute; left: 0; right: 0; bottom: 17cqw; display: flex; justify-content: center; gap: 3cqw; pointer-events: none; }
+.tags span { display: flex; }
+.tags svg { width: 18cqw; height: 18cqw; fill: #fff; filter: drop-shadow(0 0 2px #000); }
+.tile.taunt { box-shadow: inset 0 0 0 3px #ffffffa8, 0 2px 8px #0006; }
+.tile.ready { box-shadow: 0 0 0 2px var(--gold), 0 0 16px color-mix(in srgb, var(--gold) 55%, transparent); }
+.tile.taunt.ready { box-shadow: inset 0 0 0 3px #ffffffa8, 0 0 0 2px var(--gold), 0 0 16px color-mix(in srgb, var(--gold) 55%, transparent); }
+.tile.spent { filter: saturate(0.55) brightness(0.82); }
+.tile.selected { transform: translateY(-6px) scale(1.04); box-shadow: 0 0 0 3px var(--gold), 0 10px 22px #000a; z-index: 2; }
+.tile.targetable, .hero.targetable { outline: 3px solid var(--gold); outline-offset: 2px; animation: pulse 1.1s ease-in-out infinite; }
+.tile.strike { animation: lunge 0.5s ease-in-out; position: relative; z-index: 6; }
+.enter { animation: pop 0.3s ease-out; }
+
+.slot { display: block; width: var(--tw); aspect-ratio: 5 / 7; border-radius: 9px; border: 1.5px dashed color-mix(in srgb, var(--line) 80%, transparent); }
+.row.back .slot:not(.open) {
+  background: repeating-linear-gradient(135deg, transparent 0 7px, color-mix(in srgb, var(--line) 40%, transparent) 7px 8px);
+}
+.slot.open {
+  position: relative; border-style: solid; border-color: var(--gold);
+  background: color-mix(in srgb, var(--gold) 12%, transparent);
+  outline: 3px solid var(--gold); outline-offset: 2px; animation: pulse 1.1s ease-in-out infinite;
+}
+.slot.open::after {
+  content: "+"; position: absolute; inset: 0; display: grid; place-items: center;
+  font: 700 28px var(--font-display); color: var(--gold);
+}
+/* Destino de uma movimentação: azul, para não se confundir com "colocar carta" (dourado). */
+.slot.open.move {
+  border-color: var(--move); background: color-mix(in srgb, var(--move) 12%, transparent);
+  outline-color: var(--move); outline-offset: 1px;
+}
+.slot.open.move::after { content: "→"; color: var(--move); }
+.tile.swap { outline: 3px dashed var(--move); outline-offset: 1px; }
+.tile.swap::after {
+  content: "⇄"; position: absolute; top: 4cqw; right: 4cqw; width: 22cqw; height: 22cqw; display: grid; place-items: center;
+  border-radius: 50%; background: var(--move); color: #04223d; font: 800 14cqw/1 var(--font-body);
+}
+/* Meio da frente vazio: precisa ser preenchido antes de qualquer outra coisa. */
+.slot.need {
+  border: 2px dashed var(--danger); background: color-mix(in srgb, var(--danger) 10%, transparent);
+  animation: needGlow 1.4s ease-in-out infinite;
+}
+.mid[data-need="middle"] { border-color: var(--danger); }
+.mid[data-need="middle"] .status { color: #ffd2d4; }
+
+/* Alcance de quem está mirando, pintado no campo do outro lado. A cor é a do tipo de ataque. */
+.board[data-aim="melee"] { --aim: var(--melee); }
+.board[data-aim="ranged"] { --aim: var(--ranged); }
+.board.aimed [data-col]:not(.inreach) { opacity: 0.35; }
+.board.aimed .slot.inreach { border-color: var(--aim); background: color-mix(in srgb, var(--aim) 20%, transparent); }
+.board.aimed .tile.inreach:not(.targetable) { outline: 2px solid color-mix(in srgb, var(--aim) 75%, transparent); outline-offset: 2px; }
+/* Coluna sem nenhuma criatura: por ela se chega ao herói. */
+.board.aimed .slot.lane { position: relative; border-style: solid; }
+.board.aimed .row.front .slot.lane::before {
+  content: "livre"; position: absolute; inset: 0; display: grid; place-items: center;
+  font: 700 max(9px, calc(var(--tw) * 0.15)) var(--font-display); letter-spacing: 0.04em; color: var(--aim);
+}
+
+/* ── Jogo ─────────────────────────────────────── */
+.game { height: 100%; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); column-gap: 16px; }
+.topbar { display: flex; align-items: center; gap: 8px; padding: 10px 0; min-width: 0; flex-wrap: wrap; }
+.brand { font: 700 18px var(--font-display); letter-spacing: 0.01em; margin-right: auto; }
+.brand small { font: 500 12px var(--font-body); color: var(--muted); margin-left: 8px; }
+.only-narrow { display: inline-block; }
+
+.table { display: flex; flex-direction: column; gap: 6px; min-height: 0; min-width: 0; padding-bottom: 8px; }
+.seat { flex: 1 1 0; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); align-content: center; gap: 6px; }
+.board { display: grid; gap: var(--gap); justify-content: center; align-content: center; }
+.row { display: grid; grid-template-columns: 14px repeat(3, var(--tw)); gap: var(--gap); justify-content: center; align-items: center; }
+.rowlbl {
+  writing-mode: vertical-rl; transform: rotate(180deg); text-align: center;
+  font: 700 10px/1 var(--font-display); letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted);
+}
+.row.back .rowlbl { color: color-mix(in srgb, var(--muted) 65%, transparent); }
+
+.hero {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: center; text-align: left;
+  padding: 8px 10px; border-radius: 10px; background: var(--panel); border: 1px solid var(--line); min-width: 0;
+}
+.hero.active { border-color: var(--gold); }
+.portrait {
+  width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center;
+  font: 800 20px var(--font-display); color: #fff; background: color-mix(in srgb, var(--f) 70%, #000);
+  border: 2px solid var(--f);
+}
+.hinfo { display: grid; gap: 4px; min-width: 0; }
+.hname { font: 700 14px var(--font-display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hname small { font: 500 11.5px var(--font-body); color: var(--muted); margin-left: 6px; }
+.hprow { display: flex; align-items: center; gap: 8px; }
+.hpnum { font: 800 18px var(--font-display); font-variant-numeric: tabular-nums; min-width: 2.2ch; }
+.bar { flex: 1; height: 6px; border-radius: 3px; background: #0004; overflow: hidden; }
+.bar i { display: block; height: 100%; background: var(--heal); transition: width 0.3s; }
+.bar.low i { background: var(--danger); }
+.counts { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.nw { white-space: nowrap; }
+.backs { display: flex; gap: 2px; }
+.backs i { width: 8px; height: 12px; border-radius: 2px; background: var(--panel-hi); border: 1px solid var(--line); }
+.hero.hit { animation: shake 0.35s; }
+
+.mid {
+  display: flex; align-items: center; gap: 10px; padding: 6px 8px 6px 12px; border-radius: 10px;
+  background: var(--table-hi); border: 1px solid var(--line); min-width: 0; flex-wrap: wrap;
+}
+.turn { font: 700 11px var(--font-display); color: var(--muted); text-transform: uppercase; letter-spacing: 0.09em; white-space: nowrap; }
+.status { flex: 1 1 160px; min-width: 0; font-size: 13.5px; }
+.moves { padding: 2px 9px; border-radius: 999px; border: 1px solid var(--move); color: var(--move); font: 600 11.5px/1.5 var(--font-body); white-space: nowrap; }
+.moves.used { border-color: var(--line); color: var(--muted); }
+.attaches {
+  display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px 2px 7px; border-radius: 999px; white-space: nowrap;
+  border: 1px solid var(--f); color: color-mix(in srgb, var(--f) 75%, #fff); font: 600 11.5px/1.5 var(--font-body);
+}
+.attaches svg { width: 13px; height: 13px; fill: currentColor; }
+.attaches.used { border-color: var(--line); color: var(--muted); }
+.mid .btns { display: flex; gap: 8px; margin-left: auto; }
+.endturn.pulse:not(:disabled) { animation: glow 1.4s ease-in-out infinite; }
+.endturn.blocked { opacity: 0.5; filter: saturate(0.4); }
+
+.hand {
+  display: flex; gap: 6px; overflow-x: auto; justify-content: safe center; padding: 18px 6px 8px;
+  min-height: calc(var(--cw) * 1.4 + 26px);
+}
+
+/* ── Painel lateral ───────────────────────────── */
+.panel {
+  overflow-y: auto; display: none; flex-direction: column; gap: 12px; min-height: 0; padding: 12px;
+  background: var(--table-hi); border-left: 1px solid var(--line);
+}
+.panel.open {
+  display: flex; position: fixed; top: 0; right: 0; bottom: 0; z-index: 30; width: min(340px, 92vw);
+  padding-top: calc(12px + env(safe-area-inset-top, 0px));
+  padding-right: max(12px, env(safe-area-inset-right, 0px));
+  padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  box-shadow: -12px 0 30px #000a;
+}
+.panel h3 { font-size: 12px; letter-spacing: 0.09em; text-transform: uppercase; color: var(--muted); display: flex; justify-content: space-between; align-items: center; }
+.inspect { display: grid; justify-items: center; gap: 8px; }
+.explain { margin: 0; justify-self: stretch; font-size: 12px; color: var(--muted); }
+.explain b { color: var(--fg); font-weight: 600; }
+.inspect .card { --cw: 190px; cursor: default; }
+.inspect .empty { color: var(--muted); font-size: 12.5px; margin: 0; align-self: start; }
+.log { flex: 1 0 140px; min-height: 140px; overflow-y: auto; font-size: 12.5px; display: flex; flex-direction: column; gap: 2px; padding-right: 4px; }
+.log .ln { color: var(--fg); }
+.log .d1 { padding-left: 12px; color: var(--muted); }
+.log .d2 { padding-left: 24px; color: var(--muted); }
+.log .hd { margin-top: 8px; font: 700 12px var(--font-display); color: var(--gold); }
+.scrim { position: fixed; inset: 0; z-index: 25; background: #0008; }
+
+@media (min-width: 760px) {
+  .seat { grid-template-columns: 220px minmax(0, 1fr); align-items: center; }
+}
+@media (min-width: 1100px) {
+  .game { grid-template-columns: minmax(0, 1fr) 300px; }
+  .topbar { grid-column: 1 / -1; }
+  .only-narrow { display: none; }
+  .panel, .panel.open {
+    display: flex; position: static; width: auto; box-shadow: none; padding: 12px 0 12px 12px; z-index: auto;
+  }
+  .scrim { display: none; }
+}
+
+/* Celular: heróis em duas linhas e barra superior só com os botões, para sobrar altura ao campo de 2 fileiras. */
+@media (max-width: 759px) {
+  .brand { display: none; }
+  .topbar { padding: 6px 0; }
+  .topbar .chip { flex: 1; text-align: center; }
+  .hero { padding: 6px 8px; gap: 8px; }
+  .portrait { width: 32px; height: 32px; font-size: 16px; }
+  .hinfo { grid-template-columns: auto minmax(0, 1fr); column-gap: 10px; row-gap: 2px; }
+  .hname small, .backs { display: none; }
+  .counts { grid-column: 1 / -1; }
+  .mid { padding: 6px 8px; }
+}
+
+/* Mesa estreita: as fichas do turno mostram só o ícone e o número, para sobrar largura à frase. */
+@media (max-width: 1099px) {
+  .mid .word { display: none; }
+  .moves::before { content: "⇄"; margin-right: 4px; }
+}
+@media (max-width: 759px) {
+  :root { --chrome: 486px; --cw: clamp(88px, min(23vw, 15vh), 130px); }
+  .hinfo { align-items: center; }
+  .mid {
+    display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: 6px;
+    grid-template-areas: "status status status" "attach move btns";
+  }
+  .turn, .mid .long { display: none; }
+  .status { grid-area: status; font-size: 12.5px; line-height: 1.3; }
+  .attaches { grid-area: attach; }
+  .moves { grid-area: move; }
+  /* Sem limite de energia por turno não há ficha de energia. */
+  .mid:not(:has(.attaches)) { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "status status" "move btns"; }
+  .mid .btns { grid-area: btns; justify-self: end; gap: 6px; }
+  .mid .btn { padding: 6px 10px; font-size: 13px; }
+  /* Com "Jogar" na tela, "Encerrar" sai até a jogada ser confirmada ou cancelada. */
+  .mid .btns:has(.btn.primary:not(.endturn)) .endturn { display: none; }
+}
+/* Celular baixo: tudo mais justo, para nada ficar por cima do campo. */
+@media (max-width: 759px) and (max-height: 760px) {
+  :root {
+    --chrome: 410px; --cw: 80px; --gap: 5px; --trh: 17px;
+    --tw: clamp(40px, min(calc((var(--avail) - 20px - 2 * var(--gap)) / 3), calc((100vh - var(--chrome)) / 5.7)), 112px);
+  }
+  .topbar { padding: 4px 0; }
+  .topbar .chip { padding: 3px 8px; }
+  .hero { padding: 3px 8px; }
+  .portrait { width: 26px; height: 26px; font-size: 13px; }
+  .hpnum { font-size: 15px; }
+  .counts { font-size: 11px; }
+  .table, .seat { gap: 4px; }
+  .mid { padding: 4px 8px; }
+  .hand { padding-top: 12px; padding-bottom: 4px; min-height: calc(var(--cw) * 1.4 + 16px); }
+}
+
+/* ── Sobreposições e efeitos ──────────────────── */
+#fx { position: fixed; inset: 0; pointer-events: none; z-index: 40; overflow: hidden; }
+.float {
+  position: fixed; transform: translate(-50%, -50%); font: 800 28px var(--font-display);
+  text-shadow: 0 2px 6px #000, 0 0 2px #000; animation: floatUp 1s ease-out both; white-space: nowrap;
+}
+.float.dmg { color: var(--danger); }
+.float.heal { color: var(--heal); }
+.float.buff { color: var(--gold); }
+.float.trapfx { color: var(--manual); font-size: 22px; }
+.float.energy { color: color-mix(in srgb, var(--f) 70%, #fff); font-size: 20px; }
+.dying { position: fixed; pointer-events: none; animation: ghostOut 0.6s ease-in forwards; }
+
+.reveal {
+  position: fixed; left: 50%; top: 46%; z-index: 20; pointer-events: none;
+  transform: translate(-50%, -50%); animation: revealIn 0.25s ease-out;
+}
+.reveal .card { --cw: min(190px, 44vw); box-shadow: 0 0 0 3px var(--gold), 0 18px 40px #000b; }
+
+/* Pergunta de resposta: fica embaixo, sobre a mão, para os dois campos continuarem à vista. */
+.respond {
+  position: fixed; left: 50%; bottom: calc(8px + env(safe-area-inset-bottom, 0px)); z-index: 22; transform: translateX(-50%);
+  width: min(440px, calc(100vw - 24px)); display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 14px;
+  align-items: center; padding: 14px; border-radius: 14px; animation: revealIn2 0.2s ease-out;
+  background: var(--panel); border: 2px solid var(--gold); box-shadow: 0 20px 55px #000d;
+}
+.respond .card { --cw: clamp(84px, min(26vw, 17vh), 124px); }
+.rtext { display: grid; gap: 10px; min-width: 0; }
+.rtext h2 { font-size: 20px; }
+.rtext p { margin: 0; font-size: 13.5px; color: var(--muted); }
+.rtext .actions { gap: 8px; }
+@media (max-width: 759px) {
+  .respond { gap: 10px; padding: 10px; }
+  .respond .card { --cw: clamp(78px, 23vw, 100px); }
+  .rtext { gap: 6px; }
+  .rtext h2 { font-size: 17px; }
+  .rtext p { font-size: 12.5px; line-height: 1.3; }
+  .respond .btn { padding: 7px 11px; font-size: 13px; }
+}
+/* Moeda do atirador que ataca da frente: selo na carta, marca na criatura exposta e o resultado. */
+.card .coinmark {
+  position: absolute; right: 3cqw; top: 3cqw; display: flex; align-items: center; gap: 2cqw;
+  padding: 1.5cqw 3.5cqw 1.5cqw 1.5cqw; border-radius: 999px; background: #000b; color: #ffd873;
+  font: 700 6cqw/1 var(--font-body); white-space: nowrap;
+}
+.card .coinmark svg { width: 9cqw; height: 9cqw; border-radius: 50%; background: #ffd873; color: #2a2005; fill: currentColor; }
+.tile .coinrisk {
+  position: absolute; left: calc(max(14px, 28cqw) - 3cqw); top: calc(max(14px, 28cqw) - 6cqw); display: grid; place-items: center;
+  width: max(11px, 22cqw); height: max(11px, 22cqw); border-radius: 50%;
+  background: #ffd873; color: #2a2005; box-shadow: 0 0 0 1.5px #0008;
+}
+.tile .coinrisk svg { width: 100%; height: 100%; fill: currentColor; }
+.coinflip { display: grid; justify-items: center; gap: 8px; margin-top: 10px; }
+.coinflip .disc {
+  display: grid; place-items: center; width: 84px; height: 84px; border-radius: 50%;
+  font: 800 19px var(--font-display); background: #ffd873; color: #2a2005;
+  box-shadow: inset 0 0 0 5px #b98f24, 0 14px 34px #000b; animation: coinSpin 0.45s ease-out;
+}
+.coinflip.tails .disc { background: #c7ccd4; color: #1c2129; box-shadow: inset 0 0 0 5px #7b8494, 0 14px 34px #000b; }
+.coinflip .outcome { padding: 5px 12px; border-radius: 999px; background: #000d; color: #fff; font: 700 13px var(--font-display); white-space: nowrap; }
+.coinflip.tails .outcome { color: #ffb4ab; }
+@keyframes coinSpin { from { transform: rotateY(540deg) translateY(-24px); } }
+.reveal .by { text-align: center; margin-bottom: 8px; font: 700 12px var(--font-display); letter-spacing: 0.09em; text-transform: uppercase; color: var(--gold); text-shadow: 0 1px 4px #000; }
+
+.modal { position: fixed; inset: 0; z-index: 35; display: grid; place-items: center; background: #000a; padding: 16px; }
+.dialog {
+  width: min(420px, 100%); display: grid; gap: 14px; padding: 24px; border-radius: 14px; text-align: center;
+  background: var(--panel); border: 1px solid var(--line); box-shadow: 0 20px 60px #000c;
+}
+.dialog h2 { font-size: 34px; letter-spacing: -0.01em; }
+.dialog.win h2 { color: var(--gold); }
+.dialog.lose h2 { color: var(--danger); }
+.dialog p { margin: 0; color: var(--muted); }
+.dialog .actions { justify-content: center; }
+
+@keyframes pulse { 50% { outline-color: #fff; } }
+@keyframes needGlow { 50% { border-color: #fff; background: color-mix(in srgb, var(--danger) 22%, transparent); } }
+@keyframes glow { 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--gold) 45%, transparent); } }
+@keyframes pop { from { transform: scale(0.6); opacity: 0; } }
+@keyframes lunge { 0% { transform: none; } 35% { transform: translate(var(--dx, 0), var(--dy, 0)) scale(1.06); } 100% { transform: none; } }
+@keyframes shake { 20% { transform: translateX(-5px); } 40% { transform: translateX(5px); } 60% { transform: translateX(-3px); } 80% { transform: translateX(3px); } }
+@keyframes floatUp {
+  0% { opacity: 0; transform: translate(-50%, -30%) scale(0.7); }
+  15% { opacity: 1; transform: translate(-50%, -60%) scale(1.15); }
+  100% { opacity: 0; transform: translate(-50%, -190%) scale(1); }
+}
+@keyframes ghostOut { to { opacity: 0; transform: scale(0.7) rotate(-6deg); filter: grayscale(1); } }
+@keyframes revealIn { from { opacity: 0; transform: translate(-50%, -40%) scale(0.85); } }
+@keyframes revealIn2 { from { opacity: 0; transform: translate(-50%, 14px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}
+
+/* ── Online ───────────────────────────────────── */
+.input.code {
+  width: 11ch; max-width: 100%; flex: 1 1 11ch; font: 700 20px var(--font-display);
+  letter-spacing: 0.16em; text-transform: uppercase;
+}
+.input.link { max-width: 100%; font-size: 12.5px; color: var(--muted); }
+.hint.error { color: var(--danger); }
+.roomcode {
+  justify-self: start; padding: 10px 14px 10px 20px; border-radius: 12px; user-select: all;
+  background: var(--panel); border: 2px dashed var(--gold); color: var(--gold);
+  font: 800 clamp(30px, 11vw, 46px)/1.1 var(--font-display); letter-spacing: 0.18em;
+}
+.lobbystatus { margin: 0; display: flex; gap: 10px; align-items: baseline; font-size: 15px; }
+.lobbystatus::before, .netchip::before {
+  content: ""; flex: 0 0 auto; width: 9px; height: 9px; border-radius: 50%; background: var(--muted);
+}
+.lobbystatus.ok::before, .netchip.ok::before { background: var(--heal); }
+.lobbystatus.wait::before, .netchip.wait::before { background: var(--gold); animation: blink 1.2s ease-in-out infinite; }
+.lobbystatus.off::before, .netchip.off::before { background: var(--danger); }
+.netchip {
+  display: flex; align-items: center; justify-content: center; gap: 7px; padding: 6px 12px; border-radius: 999px;
+  font-size: 13px; background: var(--panel); border: 1px solid var(--line); white-space: nowrap;
+}
+@media (max-width: 759px) { .topbar .netchip { flex: 1; } }
+@media (max-width: 759px) and (max-height: 760px) { .topbar .netchip { padding: 3px 8px; } }
+@keyframes blink { 50% { opacity: 0.35; } }
+
+/* No navegador do celular, 100vh inclui a área atrás das barras: usa a altura visível. */
+@supports (height: 100dvh) {
+  body { height: 100dvh; }
+  :root {
+    --tw: clamp(46px, min(calc((var(--avail) - 20px - 2 * var(--gap)) / 3), calc((100dvh - var(--chrome) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)) / 5.7)), 112px);
+  }
+  @media (max-width: 759px) and (max-height: 760px) {
+    :root {
+      --tw: clamp(40px, min(calc((var(--avail) - 20px - 2 * var(--gap)) / 3), calc((100dvh - var(--chrome) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)) / 5.7)), 112px);
+    }
+  }
+}
+
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+(()=>{var ka=["wss://broker.emqx.io:8084/mqtt","wss://broker.hivemq.com:8884/mqtt","wss://test.mosquitto.org:8081/mqtt"],Va="ABCDEFGHJKMNPQRSTUVWXYZ23456789";var ba=new TextEncoder,dn=new TextDecoder;function Xe(e=12,a="abcdefghijklmnopqrstuvwxyz0123456789"){let t=256-256%a.length,n="";for(;n.length<e;)for(let o of crypto.getRandomValues(new Uint8Array(e)))o<t&&n.length<e&&(n+=a[o%a.length]);return n}var Ua=()=>Xe(6,Va);function xa(e){let a=String(e??""),t=/sala=([A-Za-z0-9]+)/.exec(a);return(t?t[1]:a).toUpperCase().replace(/[^A-Z0-9]/g,"")}var Ea=e=>e.length===6&&[...e].every(a=>Va.includes(a));function Fe(e){let a=new Uint8Array(e.reduce((n,o)=>n+o.length,0)),t=0;for(let n of e)a.set(n,t),t+=n.length;return a}function Ze(e){let a=ba.encode(e);return Fe([[a.length>>8,a.length&255],a])}function De(e,...a){let t=Fe(a),n=[],o=t.length;do{let r=o%128;o=Math.floor(o/128),o>0&&(r|=128),n.push(r)}while(o>0);return Fe([[e],n,t])}function un(e){let a=new Uint8Array(0);return t=>{for(a=Fe([a,t]);;){let n=0,o=1,r=1;for(;;){if(r>=a.length)return;let f=a[r++];if(n+=(f&127)*o,!(f&128))break;if(o*=128,r>4)throw new Error("Pacote MQTT inválido")}if(a.length<r+n)return;let i=a[0],l=a.slice(r,r+n);a=a.slice(r+n),e(i,l)}}}function pn({url:e,inbox:a,onPayload:t,onChange:n,WebSocketImpl:o}){let r=null,i=!1,l=!1,f=0,c=null,m=0,v=0;function A(){if(clearTimeout(c),c=null,l||r)return;let x;try{x=new o(e,"mqtt")}catch{P();return}r=x,m=v=Date.now(),x.binaryType="arraybuffer";let O=un((h,E)=>{let q=h>>4;if(q===2)E[1]!==0?M(x):x.send(De(130,[0,1],Ze(a),[0]));else if(q===9)E[2]===128?M(x):(i=!0,f=0,n());else if(q===3){let L=E[0]<<8|E[1],D=h>>1&3;t(E.slice(2+L+(D?2:0)))}});x.onopen=()=>{x.send(De(16,Ze("MQTT"),[4,2,0,30],Ze(`arena${Xe(16)}`)))},x.onmessage=h=>{v=Date.now();try{O(new Uint8Array(h.data))}catch{M(x)}},x.onclose=()=>M(x),x.onerror=()=>M(x)}function M(x,O=!0){if(x!==r)return;r=null;let h=i;i=!1,x.onopen=x.onmessage=x.onclose=null,x.onerror=()=>{};try{x.close()}catch{}h&&n(),O&&P()}function P(){l||c||(c=setTimeout(A,Math.min(8e3,500*2**f++)))}let z=setInterval(()=>{if(!r)return;let x=Date.now();i?x-v>25e3?M(r):r.send(De(192)):x-m>1e4&&M(r)},8e3);return A(),{get ready(){return i},publish(x,O){i&&r.readyState===1&&r.send(De(48,Ze(x),O))},restart(){l||(f=0,r&&M(r,!1),A())},close(){l=!0,clearInterval(z),clearTimeout(c),r&&(i&&r.readyState===1&&r.send(De(224)),M(r,!1))}}}async function Ga(e){return new Uint8Array(await crypto.subtle.digest("SHA-256",ba.encode(e)))}async function Ka({code:e,role:a,onMessage:t,onStatus:n=()=>{},brokers:o=ka,WebSocketImpl:r=globalThis.WebSocket}){if(!globalThis.crypto?.subtle)throw new Error("Abra o jogo por um endereço https para jogar online.");let i=await crypto.subtle.importKey("raw",await Ga(`arena-cartas/chave/${e}`),"AES-GCM",!1,["encrypt","decrypt"]),l=Array.from((await Ga(`arena-cartas/sala/${e}`)).slice(0,16),x=>x.toString(16).padStart(2,"0")).join(""),f=x=>`arenacartas/v1/${l}/${x}`,c=f(a),m=f(a==="host"?"guest":"host"),v=new Set,A=!1;async function M(x){let O,h;try{let E=x.slice(0,12);h=E.join(",");let q=await crypto.subtle.decrypt({name:"AES-GCM",iv:E},i,x.slice(12));O=JSON.parse(dn.decode(q))}catch{return}A||v.has(h)||(v.add(h),v.size>600&&v.delete(v.values().next().value),t(O))}let P=()=>{A||n({ready:z.filter(x=>x.ready).length,total:z.length})},z=[];for(let x of o)z.push(pn({url:x,inbox:c,onPayload:M,onChange:P,WebSocketImpl:r}));return{get ready(){return z.filter(x=>x.ready).length},async send(x){let O=crypto.getRandomValues(new Uint8Array(12)),h=await crypto.subtle.encrypt({name:"AES-GCM",iv:O},i,ba.encode(JSON.stringify(x)));if(A)return;let E=Fe([O,new Uint8Array(h)]);for(let q of z)q.publish(m,E)},restart(){for(let x of z)x.restart()},close(){setTimeout(()=>{A=!0;for(let x of z)x.close()},150)}}}var _e="hidden";var fn=["play-card","attach","attack","move","activate-trap","pass","end-turn"],Qa=(e,a)=>({instanceId:`${e}-${a}`,cardId:_e});function mn(e,a){let{log:t,...n}=e;return{...n,rngState:0,nextId:0,players:e.players.map((o,r)=>{let i=r===a;return{...o,deck:i?o.deck.map(l=>l.cardId).sort().map((l,f)=>({instanceId:`deck${r}-${f}`,cardId:l})):o.deck.map((l,f)=>Qa(`deck${r}`,f)),hand:i?o.hand:o.hand.map((l,f)=>Qa(`hand${r}`,f)),traps:i?o.traps:o.traps.map(l=>({...l,instanceId:`trap${r}-${l.column}`,cardId:_e}))}})}}function hn(e,a){return(e.type==="draw"||e.type==="set-trap")&&e.player!==a?{...e,cardId:_e}:e}function Ja({engine:e,send:a,onStart:t=()=>{},onChange:n=()=>{},onPeer:o=()=>{},onSave:r=()=>{},now:i=Date.now,saved:l=null}){let f=l?.guestId??null,c=l?.guestDeck??null,m=l?.match??null,v=m?.gameId??0,A=0,M=null,P=!1,z=-1/0,x=-1/0,O=!1,h=()=>M!==null&&!P&&i()-M<1e4;function E(){let w=h();w!==O&&(O=w,o())}function q(w){a({v:1,to:f,...w})}function L(){if(!m||!f)return;x=i();let w=1-m.human,C=Math.max(0,Math.min(A,m.state.log.length));q({t:"sync",gameId:m.gameId,seq:m.seq,you:w,decks:m.decks,view:mn(m.state,w),from:C,events:m.state.log.slice(C).map(V=>hn(V,w))})}function D(){i()-x>=1e3&&L()}function K(){let w=e.newMatch(c);v=Math.max(v+1,i()),m={...w,gameId:v,seq:0},A=0,r(),t(m),L()}function $(w,C){if(!m)return"A partida ainda não começou.";let V;try{if(!C||!fn.includes(C.type))return"Jogada inválida.";if(m.state.winner!==null)return"A partida já terminou.";if(e.actingPlayer(m.state)!==w)return"Não é a sua vez.";V=e.validate(m.state,C)}catch{return"Jogada inválida."}if(V!==null)return V??"Jogada inválida.";let Q=m.state,re=e.apply(Q,C);return m.state=re,m.seq+=1,r(),n({prev:Q,next:re,events:re.log.slice(Q.log.length),match:m}),L(),null}return{get match(){return m},get peerPresent(){return h()},get guestSeen(){return f!==null},get guestLeft(){return P},snapshot:()=>({guestId:f,guestDeck:c,match:m}),play:w=>$(m?.human,w),rematch(){m&&m.state.winner!==null&&f&&K()},receive(w){if(!w||typeof w.cid!="string")return;let{cid:C}=w;if(w.v!==1){a({v:1,to:C,t:"refused",reason:"version"});return}if(w.t==="hello"&&C!==f){if(f!==null&&!P&&(M===null?!1:i()-M<1e4)){a({v:1,to:C,t:"refused",reason:"full"});return}f=C,c=String(w.deck),A=0,r()}if(C!==f){a({v:1,to:C,t:"refused",reason:"unknown"});return}if(M=i(),w.t==="bye"){P=!0,E();return}if(P=!1,E(),w.t==="hello"){c=String(w.deck),A=0,m?L():K();return}if(!m)return;let V=w.gameId===m.gameId;if(A=V&&Number.isInteger(w.have)?w.have:0,w.t==="ping")(!V||w.seq!==m.seq||A<m.state.log.length)&&D();else if(w.t==="action"){if(!V||w.base!==m.seq){D();return}let Q=$(1-m.human,w.action);Q!==null&&q({t:"reject",gameId:m.gameId,base:w.base,reason:Q})}},tick(){E(),f&&i()-z>=3e3&&(z=i(),q({t:"ping",gameId:m?.gameId??null,seq:m?.seq??-1}))},bye(){f&&q({t:"bye"})}}}function Ya({cid:e,deck:a,send:t,onUpdate:n=()=>{},onReject:o=()=>{},onRefused:r=()=>{},onPeer:i=()=>{},now:l=Date.now}){let f=null,c=-1,m=[],v=null,A=null,M=!1,P=!1,z=-1/0,x=-1/0,O=()=>A!==null&&!M&&l()-A<1e4;function h(){let $=O();$!==P&&(P=$,i())}function E($){t({v:1,cid:e,...$})}function q(){z=l(),E({t:"hello",deck:a})}function L($=f){x=l();let w=$===f;E({t:"ping",gameId:$,seq:w?c:-1,have:w?m.length:0})}function D(){v.sentAt=l(),E({t:"action",gameId:f,base:v.base,have:m.length,action:v.action})}function K($){let w=$.gameId!==f,C=w?0:m.length;if($.from>C){L($.gameId);return}if(!w&&$.seq<c)return;let V=$.events.slice(C-$.from);!w&&$.seq===c&&V.length===0||(f=$.gameId,c=$.seq,m=w?V.slice():m.concat(V),v&&(w||v.base<c)&&(v=null),n({fresh:w,view:{...$.view,log:m},events:V,you:$.you,decks:$.decks}),L())}return{get peerPresent(){return O()},get hostLeft(){return M},get started(){return f!==null},get waiting(){return v!==null},act($){return v||f===null?!1:(v={base:c,action:$,sentAt:0},D(),!0)},receive($){if(!(!$||$.to!==e)){if($.v!==1){r("version");return}if($.t==="refused"){$.reason==="unknown"?q():r($.reason);return}A=l(),M=$.t==="bye",h(),$.t==="sync"?K($):$.t==="ping"?$.gameId!==null&&($.gameId!==f||$.seq>c)&&L($.gameId):$.t==="reject"&&v&&$.base===v.base&&(v=null,o($.reason))}},tick(){if(h(),f===null){l()-z>=2e3&&q();return}v&&l()-v.sentAt>=2500&&D(),l()-x>=3e3&&L()},poke(){f===null?q():L()},bye(){E({t:"bye"})}}}var Re="arena.sala.anfitriao",ce="arena.sala.convidado",gn=720*60*1e3,yn=12e3;function pe(e){try{let a=JSON.parse(localStorage.getItem(e));if(a&&Date.now()-a.savedAt<gn)return a}catch{}return null}function Wa(e,a){try{localStorage.setItem(e,JSON.stringify({...a,savedAt:Date.now()}))}catch{}}function wa(e){try{localStorage.removeItem(e)}catch{}}var ue=e=>String(e).replace(/[&<>"']/g,a=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[a]),ea=()=>{let e=/[#&?]sala=([A-Za-z0-9]+)/.exec(location.hash||"");return e?xa(e[1]):""},Za=()=>pe(Re)!==null||pe(ce)!==null,Ia=e=>/^https?:$/.test(location.protocol)?`${location.origin}${location.pathname}#sala=${e}`:null;function Xa(e){let a=pe(Re),t=pe(ce),n=Ea(e.code),o=[t&&`<button class="btn" data-act="resume-guest">Voltar para a sala ${ue(t.code)}</button>`,a&&`<button class="btn" data-act="resume-host">Retomar minha sala ${ue(a.code)}</button>`].filter(Boolean).join(""),r=`<div class="field"><span class="lbl">Criar sala</span>
+      <div class="actions"><button class="btn ${n?"":"primary"}" data-act="host">Criar sala neste celular</button></div>
+      <p class="hint">Este celular vira o servidor da partida: roda as regras, sorteia quem começa e guarda as cartas escondidas. Deixe o jogo aberto na tela até o fim.</p></div>`,i=`<div class="field"><label class="lbl" for="room-code">Entrar numa sala</label>
+      <div class="actions"><input class="input code" id="room-code" maxlength="200" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="CÓDIGO" value="${ue(e.code)}">
+      <button class="btn ${n?"primary":""}" data-act="join">Entrar</button></div>
+      <p class="hint ${e.codeError?"error":""}" role="status">${ue(e.codeError||(n?"Você foi convidado: escolha seu baralho e toque em Entrar.":"Digite o código de 6 caracteres ou cole o link recebido."))}</p></div>`;return`${o?`<div class="actions">${o}</div>`:""}<div class="opts">${n?i+r:r+i}</div>`}function et({engine:e,app:a}){let t=null,n=null,o=null;async function r(){if(!(!t||document.visibilityState!=="visible"))try{o=await navigator.wakeLock?.request("screen")}catch{}}function i(){o?.release().catch(()=>{}),o=null}function l(h){clearInterval(h.timer),h.channel?.close(),h.channel=null}function f({keep:h=!1}={}){if(!t)return;let E=t;t=null,h||(E.session?.bye(),wa(E.role==="host"?Re:ce)),l(E),i()}function c(){let h=t;if(!h)return{level:"off",short:"Desconectado",long:"Sala encerrada."};let E=Date.now()-h.since>yn;return h.problem?{level:"off",short:"Sem conexão",long:h.problem}:h.role==="guest"&&h.session?.hostLeft?{level:"off",short:"Sala fechada",long:"O dono da sala encerrou a partida."}:h.ready===0?{level:"wait",short:"Conectando…",long:E?"Não consegui conectar. Confira a internet deste celular (algumas redes bloqueiam esse tipo de conexão). Continuo tentando…":"Conectando…"}:h.session.peerPresent?{level:"ok",short:"Conectado",long:"Conectado."}:h.role==="host"?h.session.guestLeft?{level:"wait",short:"Oponente saiu",long:"O oponente saiu. Se ele voltar pelo mesmo código, a partida continua."}:h.session.match?{level:"wait",short:"Sem sinal",long:"Sem sinal do outro celular. A partida espera por ele."}:{level:"ok",short:"Sala aberta",long:"Sala aberta. Esperando o outro jogador…"}:h.session.started?{level:"wait",short:"Sem sinal",long:"Sem sinal do dono da sala. A partida espera por ele."}:{level:"wait",short:"Procurando…",long:E?"Sem resposta. Confira o código e se o celular dono da sala está com o jogo aberto na tela. Continuo tentando…":"Procurando a sala…"}}function m(){let h=t;if(!h)return"";let E=h.role==="host",q=Ia(h.code),L=E?q?`<div class="actions">${navigator.share?'<button class="btn primary" data-act="share">Enviar link</button>':""}<button class="btn ${navigator.share?"":"primary"}" data-act="copy">Copiar link</button></div>
+          <input class="input link" readonly aria-label="Link da sala" value="${ue(q)}">`:'<p class="hint">Para mandar um link, publique esta página num endereço https. Sem isso, o outro jogador abre o jogo no aparelho dele e digita o código.</p>':"",D=c();return`<div class="screen"><div class="wrap">
+      <div><h1 class="hero-title">${E?"Sua sala":"Entrando na sala"}</h1>
+      <p class="lead">${E?"Mande o código ou o link para quem vai jogar com você.":"A partida abre assim que o dono da sala responder."}</p></div>
+      <div class="roomcode" aria-label="Código da sala">${ue(h.code)}</div>
+      ${L}
+      <p class="lobbystatus ${D.level}" role="status">${ue(h.note||D.long)}</p>
+      ${E?'<p class="hint">Este celular é o servidor. Depois de mandar o link, volte para esta tela: com o jogo em segundo plano, ninguém consegue entrar.</p>':""}
+      <div class="actions"><button class="btn" data-act="leave">${E?"Fechar sala":"Cancelar"}</button></div>
+    </div></div>`}function v(){let h=t;if(!h)return;let E=c(),q=`${E.level}|${E.long}`;q!==h.shown&&(h.shown=q,h.role==="guest"&&h.session?.hostLeft&&wa(ce),a.render())}async function A(h,E){r();try{h.channel=await Ka({code:h.code,role:h.role,brokers:window.ARENA_BROKERS??ka,onMessage:q=>{t===h&&(E(q),v())},onStatus:({ready:q})=>{if(t!==h)return;let L=h.ready;h.ready=q,!L&&q&&h.session.poke?.(),q||(h.since=Date.now()),v()}})}catch(q){if(t!==h)return;h.problem=q.message,v();return}if(t!==h){h.channel.close();return}h.timer=setInterval(()=>{t===h&&(h.session.tick(),v())},500)}function M(h=null){f();let E=h?.code??Ua(),q=h?.deck??a.settings.yourDeck,L=t={role:"host",code:E,deck:q,ready:0,since:Date.now(),game:null,channel:null},D=()=>{t===L&&Wa(Re,{code:E,deck:q,session:L.session.snapshot()})},K=$=>{L.game=a.openGame({state:$.state,human:$.human,decks:$.decks,online:{role:"host",code:E,act:w=>{let C=L.session.play(w);C&&a.flash(C)}}})};L.session=Ja({engine:{...e,newMatch:$=>e.newMatch(q,$)},saved:h?.session,send:$=>L.channel?.send($),onStart:$=>t===L&&K($),onChange:({next:$,events:w})=>t===L&&a.update(L.game,$,w),onPeer:()=>v(),onSave:D}),D(),L.session.match?K(L.session.match):a.showLobby(),A(L,$=>L.session.receive($))}function P(h,E=null){f();let q=E?.cid??Xe(16),L=E?.deck??a.settings.yourDeck,D=t={role:"guest",code:h,deck:L,ready:0,since:Date.now(),game:null,channel:null},K=()=>Wa(ce,{code:h,cid:q,deck:L});D.session=Ya({cid:q,deck:L,send:$=>D.channel?.send($),onUpdate:({fresh:$,view:w,events:C,you:V,decks:Q})=>{t===D&&(K(),$||!D.game?D.game=a.openGame({state:w,human:V,decks:Q,online:{role:"guest",code:h,act:re=>{D.session.act(re)&&(D.game.waiting=!0,a.render())}}}):(D.game.waiting=D.session.waiting,a.update(D.game,w,C)))},onReject:$=>{t===D&&(D.game.waiting=!1,D.game.followUp=null,a.render(),a.flash($))},onRefused:$=>{t!==D||D.problem||(D.problem=$==="full"?"Essa sala já está com dois jogadores.":"Os dois aparelhos precisam abrir a mesma versão do jogo.",l(D),wa(ce),a.showLobby())},onPeer:()=>v()}),K(),a.showLobby(),A(D,$=>D.session.receive($))}function z(){let h=xa(a.settings.code);if(!Ea(h)){a.settings.codeError="Código inválido. São 6 letras ou números (sem O, I, L, 0 e 1).",a.render();return}a.settings.code=h,a.settings.codeError="";let E=pe(ce);P(h,E?.code===h?{...E,deck:a.settings.yourDeck}:null)}async function x(){let h=t;try{await navigator.clipboard.writeText(Ia(h.code)),h.note="Link copiado. Mande para o outro jogador e volte para esta tela."}catch{h.note="Não consegui copiar. Toque no campo do link e copie."}t===h&&(a.render(),setTimeout(()=>{t===h&&(h.note="",a.screen()==="lobby"&&a.render())},4e3))}function O(){navigator.share({title:"Arena de Cartas",text:`Entre na minha sala: ${t.code}`,url:Ia(t.code)}).catch(()=>{})}return document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden"){n=Date.now();return}t&&(r(),n!==null&&Date.now()-n>3e3&&t.channel?.restart(),n=null)}),{connection:c,lobbyScreen:m,host:()=>M(),join:z,resumeHost(){let h=pe(Re);h?M(h):a.render()},resumeGuest(){let h=pe(ce);h?P(h.code,h):a.render()},rematch:()=>t?.role==="host"&&t.session.rematch(),peerAway:()=>t!==null&&c().level!=="ok",closed:()=>t?.role==="guest"&&t.session?.hostLeft===!0,leave:f,copy:x,share:O}}var N={startingHp:30,deckSize:60,maxCopies:2,maxHand:8,frontSlots:3,backSlots:3,middleFront:1,maxBoard:6,startingHand:6},Ge={energyPerTurn:null,energyOnFirstTurn:!1,frontRangedCoin:!0,drawPerTurn:1,movesPerTurn:1,heroNeedsOpenLane:!0},oe=N.middleFront,te=e=>e<N.frontSlots,R=e=>e%N.frontSlots,Ke=Array.from({length:N.frontSlots},(e,a)=>a),$t=[oe,...Ke.filter(e=>e!==oe),...Array.from({length:N.backSlots},(e,a)=>N.frontSlots+a)];function qa(e){let a=new Set(e.board.map(n=>n.slot)),t=[];for(let n=0;n<N.maxBoard;n++)a.has(n)||t.push(n);return t}function kt(e){let a=new Set(qa(e));return $t.find(t=>a.has(t))??null}var ia=e=>e.board.some(a=>a.slot===oe),le=e=>e.board.length>0&&!ia(e),ke=e=>e.attackType==="ranged"||te(e.slot),vn={straight:e=>e===0,diagonal:e=>e===1,wide:e=>e<=1,any:()=>!0};function be(e,a){let t=R(a);return Ke.filter(n=>vn[e](Math.abs(n-t)))}var aa=new Map;function bt(e){for(let a of e){if(aa.has(a.id))throw new Error(`Carta duplicada: ${a.id}`);aa.set(a.id,a)}}var $n=e=>aa.has(e);function T(e){let a=aa.get(e);if(!a)throw new Error(`Carta desconhecida: ${e}`);return a}function kn(e){let a=T(e);if(a.type!=="creature")throw new Error(`${e} não é uma criatura`);return a}function la(e){let a=T(e);if(a.type!=="trap")throw new Error(`${e} não é uma armadilha`);return a}function xt(e){e.rngState=e.rngState+1831565813>>>0;let a=e.rngState;return a=Math.imul(a^a>>>15,a|1),a^=a+Math.imul(a^a>>>7,a|61),((a^a>>>14)>>>0)/4294967296}function ca(e,a){return Math.floor(xt(e)*a)}function Et(e,a){for(let t=a.length-1;t>0;t--){let n=ca(e,t+1),o=a[t];a[t]=a[n],a[n]=o}}var La=class{rngState;constructor(e){this.rngState=e>>>0}float(){return xt(this)}int(e){return ca(this,e)}pick(e){if(e.length===0)throw new Error("pick() em lista vazia");return e[this.int(e.length)]}},G=e=>e===0?1:0,Be=e=>e.pending?G(e.active):e.active,ee=(e,a,t)=>e.players[a].traps.find(n=>n.column===t),da=(e,a)=>e.players[a].deck.some(t=>T(t.cardId).type==="energy");function U(e,a){e.log.push(a)}function wt(e){return`i${e.nextId++}`}function _(e,a){for(let t of e.players){let n=t.board.find(o=>o.instanceId===a);if(n)return n}}function bn(e,a,t,n,o){let r=kn(a);return{instanceId:o??wt(e),cardId:a,owner:t,slot:n,attack:r.attack,health:r.health,maxHealth:r.health,attackType:r.attackType,direction:r.direction,keywords:[...r.keywords??[]],attacksLeft:1,energyCost:r.energyCost,attached:[]}}function Ma(e,a){let t=e.players[a],n=t.deck.pop();if(!n){t.fatigue+=1,t.hp-=t.fatigue,U(e,{type:"fatigue",player:a,damage:t.fatigue});return}if(t.hand.length>=N.maxHand){U(e,{type:"burn",player:a,cardId:n.cardId});return}t.hand.push(n),U(e,{type:"draw",player:a,cardId:n.cardId})}function xn(e,a,t){let n=e.players[a],o=[];for(;o.length<t&&n.hand.length<N.maxHand;){let r=n.deck.findLastIndex(l=>T(l.cardId).type==="energy");if(r<0)break;let[i]=n.deck.splice(r,1);n.hand.push(i),o.push(i.cardId)}Et(e,n.deck),o.length>0&&U(e,{type:"search",player:a,cardIds:o})}function ua(e){if(e.winner!==null)return;let a=e.players[0].hp<=0,t=e.players[1].hp<=0;!a&&!t||(e.winner=a&&t?"draw":a?1:0,U(e,{type:"game-over",winner:e.winner}))}var me=e=>({kind:"hero",player:e}),Te=e=>({kind:"creature",id:e.instanceId}),ne=(e,a)=>e.players[a].board.map(Te);function Ve(e,a){return e.kind==="hero"?a.kind==="hero"&&e.player===a.player:a.kind==="creature"&&e.id===a.id}function It(e,a,t){let n=G(a);switch(t){case"none":return[];case"any-character":return[me(a),...ne(e,a),me(n),...ne(e,n)];case"enemy-character":return[me(n),...ne(e,n)];case"friendly-character":return[me(a),...ne(e,a)];case"any-creature":return[...ne(e,a),...ne(e,n)];case"enemy-creature":return ne(e,n);case"friendly-creature":return ne(e,a)}}function Ne(e,a,t){let n=G(t.caster),o=i=>e.players[i].board.filter(l=>R(l.slot)===t.column),r=t.intruder===void 0?void 0:_(e,t.intruder);switch(a){case"target":return t.target?[t.target]:[];case"self-hero":return[me(t.caster)];case"enemy-hero":return[me(n)];case"all-friendly-creatures":return ne(e,t.caster);case"all-enemy-creatures":return ne(e,n);case"intruder":return r?[Te(r)]:[];case"column-enemies":{let i=new Set(o(n));return r&&i.add(r),[...i].map(Te)}case"column-allies":return o(t.caster).map(Te);case"random-enemy-character":{let i=It(e,t.caster,"enemy-character");return[i[ca(e,i.length)]]}}}function At(e,a,t){if(!(t<=0)){if(a.kind==="hero")e.players[a.player].hp-=t;else{let n=_(e,a.id);if(!n)return;n.health-=t}U(e,{type:"damage",target:a,amount:t})}}function En(e,a,t){let n;if(a.kind==="hero"){let o=e.players[a.player];n=Math.min(t,o.maxHp-o.hp),n>0&&(o.hp+=n)}else{let o=_(e,a.id);if(!o)return;n=Math.min(t,o.maxHealth-o.health),n>0&&(o.health+=n)}n>0&&U(e,{type:"heal",target:a,amount:n})}function wn(e,a,t){if(a.kind!=="creature")return;let n=_(e,a.id);if(n)for(let o=0;o<t;o++){let r=n.attached.pop();if(r===void 0)return;U(e,{type:"drain",creatureId:n.instanceId,cardId:r})}}function In(e,a,t,n){if(a.kind!=="creature")return;let o=_(e,a.id);o&&(o.attack+=t,o.health+=n,o.maxHealth+=n,U(e,{type:"buff",target:a,attack:t,health:n}))}function Tt(e,a,t,n,o){let r=e.players[t],i=o??kt(r);if(i===null||r.board.some(f=>f.slot===i))return null;let l=bn(e,a,t,i,n);return r.board.push(l),U(e,{type:"summon",player:t,creatureId:l.instanceId,cardId:a,slot:i}),l}function ta(e,a,t){for(let n of a)switch(n.kind){case"damage":for(let o of Ne(e,n.to,t))At(e,o,n.amount);break;case"heal":for(let o of Ne(e,n.to,t))En(e,o,n.amount);break;case"buff":for(let o of Ne(e,n.to,t))In(e,o,n.attack,n.health);break;case"draw":for(let o=0;o<n.count;o++)Ma(e,t.caster);break;case"summon":for(let o=0;o<(n.count??1);o++)Tt(e,n.cardId,t.caster);break;case"search-energy":xn(e,t.caster,n.count);break;case"cancel":t.intruder!==void 0&&U(e,{type:"cancel",attackerId:t.intruder});break;case"drain":for(let o of Ne(e,n.to,t))wn(e,o,n.count);break}}function An(e,a,t){return a.some(n=>{switch(n.kind){case"draw":return!0;case"summon":return kt(e.players[t.caster])!==null;case"search-energy":return da(e,t.caster);case"cancel":return t.intruder!==void 0;case"damage":case"heal":case"buff":case"drain":return n.to==="random-enemy-character"||Ne(e,n.to,t).length>0}})}function Oa(e){for(;;){let a=[];for(let t of e.players)for(let n of t.board)n.health<=0&&a.push(n);if(a.length===0)return;for(let t of a){let n=e.players[t.owner].board;n.splice(n.indexOf(t),1),U(e,{type:"death",creatureId:t.instanceId,cardId:t.cardId,owner:t.owner})}for(let t of a){let n=T(t.cardId);n.type==="creature"&&n.onDeath&&ta(e,n.onDeath,{caster:t.owner})}}}var ja=["esquerda","meio","direita"],Tn=["da esquerda","do meio","da direita"],he=e=>`coluna ${Tn[e]??""}`,se={melee:"Corpo a corpo",ranged:"Distância"},Ct={melee:"Só ataca da frente. Em cada coluna, acerta a criatura da frente; a de trás fica coberta.",ranged:"Ataca da frente ou de trás e acerta as duas fileiras. Da frente, se houver inimigo na linha de frente, joga uma moeda a cada ataque: com coroa, o ataque não tem efeito."},qe={straight:"Mesma coluna",diagonal:"Só na diagonal",wide:"Frente e diagonais",any:"Qualquer coluna"},Pa={straight:"Acerta só a coluna em que está.",diagonal:"Acerta só as colunas vizinhas, nunca a própria.",wide:"Acerta a própria coluna e as vizinhas.",any:"Acerta as três colunas, de qualquer lugar."},pa={attack:"Automática",enter:"Automática",manual:"Manual"},Cn={attack:"Dispara sozinha quando um ataque inimigo passa por esta coluna.",enter:"Dispara sozinha quando uma criatura inimiga é jogada ou movida para esta coluna.",manual:"Você escolhe quando ativar: no seu turno ou quando atacarem por esta coluna. Vale a partir do turno seguinte ao que foi armada."},de=(e,a)=>e.config.frontRangedCoin&&a.attackType==="ranged"&&te(a.slot)&&e.players[G(a.owner)].board.some(t=>te(t.slot)),at="Há uma criatura com Provocar ao alcance: ela precisa ser atacada primeiro.",Sn="Herói protegido: não há coluna livre na direção dessa criatura.",qn="Corpo a corpo não passa pela criatura da frente nessa coluna.",tt="Alvo de ataque inválido.",St=(e,a)=>e.players[G(a.owner)].board;function qt(e,a){return te(e.slot)?!1:a.some(t=>te(t.slot)&&R(t.slot)===R(e.slot))}function Lt(e,a){let t=St(e,a);return be(a.direction,a.slot).filter(n=>!t.some(o=>R(o.slot)===n))}var fa=(e,a)=>e.config.heroNeedsOpenLane?Lt(e,a):be(a.direction,a.slot);function Ln(e,a){let t=fa(e,a);return t.includes(R(a.slot))?R(a.slot):t[0]??R(a.slot)}var Mt=(e,a)=>fa(e,a).length>0;function Da(e,a){let t=St(e,a),n=be(a.direction,a.slot);return t.filter(o=>n.includes(R(o.slot))&&(a.attackType==="ranged"||!qt(o,t)))}function Se(e,a){let t=Da(e,a),n=t.filter(r=>r.keywords.includes("taunt"));if(n.length>0)return n.map(Te);let o=t.map(Te);return Mt(e,a)?[me(G(a.owner)),...o]:o}function Mn(e,a,t){if(Se(e,a).some(i=>Ve(i,t)))return null;let n=e.players[G(a.owner)],o=Da(e,a).some(i=>i.keywords.includes("taunt"));if(t.kind==="hero")return t.player!==n.id?tt:o?at:Sn;let r=n.board.find(i=>i.instanceId===t.id);return r?be(a.direction,a.slot).includes(R(r.slot))?a.attackType==="melee"&&qt(r,n.board)?qn:at:`Fora da direção. ${Pa[a.direction]}`:tt}var Ot={fire:"Energia de Fogo",forest:"Energia da Floresta"},jt=(e,a)=>e==="neutral"||e===a,Qe=e=>e.turn===1&&!e.config.energyOnFirstTurn,ie=e=>Math.max(0,e.energyCost-e.attached.length);function On(e,a){let{faction:t}=T(e.cardId);return jt(t,a)?ie(e)===0?"Essa criatura já tem toda a energia de que precisa.":null:`Essa criatura só aceita ${Ot[t]}.`}var Pt="Essa armadilha dispara sozinha.",jn="Essa armadilha só pode ser ativada a partir do próximo turno.",Pn="Essa armadilha só serve em resposta a um ataque.",Dn="Não há nada nesta coluna para essa armadilha atingir agora.";function ma(e,a,t,n){let o=la(t.cardId);return o.trigger!=="manual"?Pt:t.setTurn>=e.turn?jn:An(e,o.effects,{caster:a,column:t.column,intruder:n})?null:o.effects.every(r=>r.kind==="cancel")?Pn:Dn}function Fa(e,a,t,n){let o=la(t.cardId),r=e.players[a].traps;return r.splice(r.indexOf(t),1),U(e,{type:"trap",player:a,column:t.column,cardId:t.cardId}),ta(e,o.effects,{caster:a,column:t.column,intruder:n}),Oa(e),ua(e),n!==void 0&&o.effects.some(i=>i.kind==="cancel")}function Dt(e,a){let t=G(e.active);for(let n of a){if(e.winner!==null)return;let o=_(e,n);if(!o)continue;let r=ee(e,t,R(o.slot));r&&la(r.cardId).trigger==="enter"&&Fa(e,t,r,n)}}var we="O campo do meio da frente está vazio. Preencha-o antes de qualquer outra ação.",Fn="Você já usou o movimento deste turno.",_n="Criaturas corpo a corpo só atacam da frente.",Ft="Você já ligou a energia deste turno.",_a="No primeiro turno da partida não dá para ligar energia.",Rn="Energia não vai para o campo: ligue-a numa criatura sua.",Bn="Essa coluna já tem uma armadilha sua.",Nn="Escolha uma das três colunas para a armadilha.",_t="Não há mais cartas de energia no seu baralho.",zn="Há um ataque esperando a resposta do defensor.",Hn="Não há ataque esperando resposta.",Gn="O ataque ao herói não passa por essa coluna.",Vn=e=>`Falta energia: ligue mais ${e} nessa criatura para ela atacar.`,Un=class extends Error{constructor(e){super(e),this.name="IllegalActionError"}},Rt=e=>e.effects.every(a=>a.kind==="search-energy");function Bt(e,a){let t=a.targeting??"none";return t==="none"?null:It(e,e.active,t)}function Nt(e,a){return a===null||a.length===0&&e.type==="creature"}function fe(e,a){if(e.winner!==null)return"A partida já terminou.";if(e.pending)return zt(e,a);let t=le(e.players[e.active]);switch(a.type){case"end-turn":return t?we:null;case"play-card":return Gt(e,a);case"attach":return t?we:Vt(e,a);case"attack":return t?we:Qn(e,a);case"move":return Ht(e,a);case"activate-trap":return t?we:Kn(e,a);case"pass":return Hn}}function zt(e,a){let t=e.pending;if(a.type==="pass")return null;if(a.type!=="activate-trap")return zn;if(a.column!==t.column)return"Só a armadilha da coluna atacada pode responder.";let n=G(e.active),o=ee(e,n,a.column);return o?ma(e,n,o,t.attackerId):"Não há armadilha nessa coluna."}function Kn(e,a){let t=ee(e,e.active,a.column);return t?ma(e,e.active,t):"Não há armadilha sua nessa coluna."}function Ht(e,a){let t=e.players[e.active],n=t.board.find(i=>i.instanceId===a.creatureId);if(!n)return"Essa criatura não está no seu campo.";if(!Number.isInteger(a.slot)||a.slot<0||a.slot>=N.maxBoard)return"Esse espaço não existe.";if(a.slot===n.slot)return"A criatura já está nesse espaço.";let o=le(t);if(o&&a.slot!==oe)return we;if(!o&&t.movesLeft!==null&&t.movesLeft<=0)return Fn;let r=new Set(t.board.map(i=>i.slot));return r.has(a.slot)||(r.delete(n.slot),r.add(a.slot)),r.has(oe)?null:"O campo do meio da frente não pode ficar vazio."}function Gt(e,a){let t=e.players[e.active],n=t.hand.find(l=>l.instanceId===a.instanceId);if(!n)return"Essa carta não está na sua mão.";let o=T(n.cardId);if(o.type!=="creature"&&le(t))return we;if(o.type==="energy")return Rn;if(o.type==="trap")return a.slot!==void 0||a.target?"Armadilha só precisa de uma coluna.":a.column===void 0||!Ke.includes(a.column)?Nn:ee(e,e.active,a.column)?Bn:null;if(a.column!==void 0)return"Só armadilhas escolhem coluna.";if(o.type==="creature"){let l=qa(t);if(l.length===0)return"Seu campo está cheio.";if(a.slot!==void 0){if(!l.includes(a.slot))return"Esse espaço não existe ou está ocupado.";if(a.slot!==oe&&!ia(t))return"Sem criatura no meio da frente, a criatura precisa ser jogada nele."}}else{if(a.slot!==void 0)return"Feitiços não usam espaço.";if(Rt(o)&&!da(e,e.active))return _t}let r=Bt(e,o),i=a.target;return r===null?i?"Essa carta não usa alvo.":null:r.length===0?Nt(o,r)?i?"Alvo inválido.":null:"Não há alvos válidos.":i?r.some(l=>Ve(l,i))?null:"Alvo inválido.":"Essa carta precisa de um alvo."}function Vt(e,a){let t=e.players[e.active],n=t.hand.find(i=>i.instanceId===a.instanceId);if(!n)return"Essa carta não está na sua mão.";let o=T(n.cardId);if(o.type!=="energy")return"Só cartas de energia podem ser ligadas.";if(Qe(e))return _a;if(t.attachesLeft!==null&&t.attachesLeft<=0)return Ft;let r=t.board.find(i=>i.instanceId===a.creatureId);return r?On(r,o.faction):"Essa criatura não está no seu campo."}function Qn(e,a){let t=e.players[e.active].board.find(o=>o.instanceId===a.attackerId);if(!t)return"Atacante inválido.";if(t.attack<=0)return"Essa criatura não tem ataque.";if(!ke(t))return _n;if(ie(t)>0)return Vn(ie(t));if(t.attacksLeft<=0)return"Essa criatura já atacou neste turno.";let n=Mn(e,t,a.target);return n!==null||a.lane===void 0?n:a.target.kind!=="hero"?"Só ataques ao herói escolhem coluna.":fa(e,t).includes(a.lane)?null:Gn}function Z(e){if(e.winner!==null)return[];if(e.pending){let r={type:"activate-trap",column:e.pending.column};return zt(e,r)===null?[r,{type:"pass"}]:[{type:"pass"}]}let a=e.players[e.active],t=[],n=le(a),o=!ia(a);for(let r of a.hand){let i=T(r.cardId);if(n&&i.type!=="creature")continue;if(i.type==="energy"){for(let m of a.board){let v={type:"attach",instanceId:r.instanceId,creatureId:m.instanceId};Vt(e,v)===null&&t.push(v)}continue}if(i.type==="trap"){for(let m of Ke){let v={type:"play-card",instanceId:r.instanceId,column:m};Gt(e,v)===null&&t.push(v)}continue}if(i.type==="spell"&&Rt(i)&&!da(e,e.active))continue;let l=o?[oe]:qa(a),f=i.type==="creature"?l:[void 0];if(f.length===0)continue;let c=Bt(e,i);for(let m of f){let v={type:"play-card",instanceId:r.instanceId,...m===void 0?{}:{slot:m}};if(Nt(i,c))t.push(v);else if(c)for(let A of c)t.push({...v,target:A})}}for(let r of n?[]:a.board)if(!(r.attack<=0||r.attacksLeft<=0||ie(r)>0)&&ke(r))for(let i of Se(e,r)){let l={type:"attack",attackerId:r.instanceId,target:i};if(i.kind==="hero")for(let f of fa(e,r))t.push({...l,lane:f});else t.push(l)}for(let r of n?[]:a.traps)ma(e,e.active,r)===null&&t.push({type:"activate-trap",column:r.column});for(let r of a.board)for(let i=0;i<N.maxBoard;i++){let l={type:"move",creatureId:r.instanceId,slot:i};Ht(e,l)===null&&t.push(l)}return n||t.push({type:"end-turn"}),t}function Ut(e){e.turn+=1;let a=e.players[e.active];a.attachesLeft=e.config.energyPerTurn,a.movesLeft=e.config.movesPerTurn;for(let t of a.board)t.attacksLeft=1;U(e,{type:"turn-start",player:e.active,turn:e.turn});for(let t=0;t<e.config.drawPerTurn;t++)Ma(e,e.active);ua(e)}function Ce(e,a){let t=fe(e,a);if(t)throw new Un(t);let n=structuredClone(e);switch(a.type){case"play-card":Yn(n,a);break;case"attach":Wn(n,a);break;case"attack":Zn(n,a);break;case"move":Jn(n,a);break;case"activate-trap":Xn(n,a);break;case"pass":Qt(n);break;case"end-turn":n.active=G(n.active),Ut(n);break}return n}function Jn(e,a){let t=e.players[e.active],n=t.board.find(i=>i.instanceId===a.creatureId);if(!n)return;!le(t)&&t.movesLeft!==null&&(t.movesLeft-=1);let o=n.slot,r=t.board.find(i=>i.slot===a.slot);r&&(r.slot=o),n.slot=a.slot,U(e,{type:"move",player:e.active,creatureId:n.instanceId,from:o,to:a.slot,...r?{swappedWith:r.instanceId}:{}}),R(o)!==R(a.slot)&&Dt(e,r?[n.instanceId,r.instanceId]:[n.instanceId])}function Yn(e,a){let t=e.active,n=e.players[t],o=n.hand.findIndex(c=>c.instanceId===a.instanceId),[r]=n.hand.splice(o,1);if(!r)return;let i=T(r.cardId);if(i.type==="energy")return;if(i.type==="trap"){let c=a.column;n.traps.push({instanceId:r.instanceId,cardId:i.id,column:c,setTurn:e.turn}),U(e,{type:"set-trap",player:t,column:c,cardId:i.id});return}U(e,{type:"play",player:t,cardId:i.id});let l={caster:t,target:a.target},f=null;i.type==="creature"?(f=Tt(e,i.id,t,r.instanceId,a.slot),i.onPlay&&ta(e,i.onPlay,l)):ta(e,i.effects,l),Oa(e),ua(e),f&&Dt(e,[f.instanceId])}function Wn(e,a){let t=e.players[e.active],n=t.hand.findIndex(i=>i.instanceId===a.instanceId),o=t.board.find(i=>i.instanceId===a.creatureId);if(n<0||!o)return;let[r]=t.hand.splice(n,1);o.attached.push(r.cardId),t.attachesLeft!==null&&(t.attachesLeft-=1),U(e,{type:"attach",player:e.active,creatureId:o.instanceId,cardId:r.cardId})}function Zn(e,a){let t=_(e,a.attackerId);if(!t)return;t.attacksLeft-=1;let{target:n}=a,o=n.kind==="creature"?R(_(e,n.id).slot):a.lane??Ln(e,t);U(e,{type:"attack",attackerId:t.instanceId,target:n,column:o});let r=G(e.active),i=ee(e,r,o);if(i){let{trigger:l}=la(i.cardId);if(l==="attack"&&Fa(e,r,i,t.instanceId))return;if(l==="manual"&&ma(e,r,i,t.instanceId)===null){e.pending={attackerId:t.instanceId,target:n,column:o};return}}Kt(e,t.instanceId,n)}function Kt(e,a,t){if(e.winner!==null)return;let n=_(e,a);if(!(!n||t.kind==="creature"&&!_(e,t.id))){if(de(e,n)){let o=ca(e,2)===0;if(U(e,{type:"coin",attackerId:a,heads:o}),!o)return}At(e,t,n.attack),Oa(e),ua(e)}}function Qt(e){let a=e.pending;a&&(e.pending=null,Kt(e,a.attackerId,a.target))}function Xn(e,a){let t=e.pending,n=t?G(e.active):e.active,o=ee(e,n,a.column);o&&(Fa(e,n,o,t?.attackerId)?e.pending=null:Qt(e))}var Je=e=>e.type==="play-card",na=e=>e.type==="move",er=e=>e.type==="attach",Jt=e=>e.type==="attack",Yt=e=>e.type==="activate-trap",ar=.15;function tr(e){let a=new La(e);return{name:"Aleatório",chooseAction(t){let n=Z(t);if(t.pending||le(t.players[t.active]))return a.pick(n);let o=n.filter(na),r=n.filter(i=>i.type!=="end-turn"&&i.type!=="move");return o.length>0&&a.float()<ar?a.pick(o):r.length===0?{type:"end-turn"}:a.pick(r)}}}function nr(e,a){return a.kind==="hero"?a.player:_(e,a.id)?.owner}var Aa=e=>$t.indexOf(e),Ue=(e,a)=>ee(e,G(e.active),a)!==void 0;function nt(e,a,t){let n=e.players[e.active],o=a.attackType==="ranged"?!te(t):te(t),r=!n.board.some(c=>R(c.slot)===R(t)),i={owner:e.active,slot:t,attackType:a.attackType,direction:a.direction},l=Da(e,i).length+(Mt(e,i)?1:0),f=Ue(e,R(t))?2:0;return(o?100:0)+(r?10:0)+l-f-Aa(t)/10}function rr(e,a,t){if(t.slot===void 0)return t;let n=e.players[e.active].hand.find(r=>r.instanceId===t.instanceId),o=n?T(n.cardId):void 0;return o?.type!=="creature"?t:a.filter(r=>Je(r)&&r.instanceId===t.instanceId&&r.slot!==void 0&&(t.target===void 0?r.target===void 0:!!r.target&&Ve(r.target,t.target))).reduce((r,i)=>nt(e,o,i.slot)>nt(e,o,r.slot)?i:r,t)}function or(e,a,t){let n=a.filter(na);if(n.length===0)return t.pick(a);let o=i=>{let l=_(e,i.creatureId);return l?(l.attackType==="melee"?1e3:0)+l.health:-1},r=Math.max(...n.map(o));return t.pick(n.filter(i=>o(i)===r))}function sr(e,a){let{faction:t}=T(a.cardId);return e.players[e.active].hand.filter(n=>{let o=T(n.cardId);return o.type==="energy"&&jt(t,o.faction)}).length}function ir(e,a){if(Qe(e))return 0;let{attachesLeft:t}=e.players[e.active];return Math.min(sr(e,a),t??1/0)}var Ra=(e,a)=>a.attack>0&&a.attacksLeft>0&&ke(a)&&ie(a)<=ir(e,a),ha=(e,a)=>de(e,a)?.5:1;function ra(e,a){let t={hero:0,power:0,attackers:0};for(let n of a){if(!Ra(e,n))continue;let o=Se(e,n);if(o.length===0)continue;let r=ha(e,n);t.attackers+=r,t.power+=n.attack*r,o.some(i=>i.kind==="hero")&&(t.hero+=n.attack*r)}return t}function Wt(e,a){let t=e.find(n=>n.instanceId===a.creatureId).slot;return e.map(n=>n.instanceId===a.creatureId?{...n,slot:a.slot}:n.slot===a.slot?{...n,slot:t}:n)}function rt(e,a,t){let n=e.players[e.active].board,o,r=ra(e,n)[t];for(let i of a){let l=ra(e,Wt(n,i))[t];l>r&&(o=i,r=l)}return o}function lr(e,a){let t=e.players[e.active].board,n=l=>l.filter(f=>de(e,f)&&Ra(e,f)).length,o=ra(e,t),r,i=o.power;for(let l of a){let f=Wt(t,l);if(n(f)>=n(t))continue;let c=_(e,l.creatureId);if(R(c.slot)!==R(l.slot)&&Ue(e,R(l.slot)))continue;let m=ra(e,f);m.hero>=o.hero&&m.power>i&&(r=l,i=m.power)}return r}function ve(e,a){let t=e.players[e.active].hand.find(n=>n.instanceId===a);return t?T(t.cardId):void 0}var Zt=e=>e.type==="spell"?e.effects:e.type==="creature"?e.onPlay??[]:[];function cr(e,a){let t=ve(e,a.instanceId);if(!t)return 0;let n=G(e.active);return Zt(t).reduce((o,r)=>r.kind!=="damage"?o:r.to==="target"&&a.target?.kind==="hero"&&a.target.player===n||r.to==="enemy-hero"?o+r.amount:o,0)}function dr(e,a){let t=e.players[G(e.active)].hp,n=l=>Number(l.lane!==void 0&&Ue(e,l.lane)),o=a.filter(Jt).filter(l=>l.target.kind==="hero").filter(l=>ha(e,_(e,l.attackerId))===1).sort((l,f)=>n(l)-n(f)),r=new Map(o.map(l=>[l.attackerId,_(e,l.attackerId)?.attack??0])),i=new Map;for(let l of a.filter(Je)){let f=cr(e,l);f>(i.get(l.instanceId)?.damage??0)&&i.set(l.instanceId,{action:l,damage:f})}if(!([...r.values()].reduce((l,f)=>l+f,0)+[...i.values()].reduce((l,f)=>l+f.damage,0)<t))return[...i.values()][0]?.action??o[0]}var oa=e=>10+e.attack*2+e.attached.length*6+e.energyCost*2+(e.keywords.includes("taunt")?4:0);function ur(e,a,t){let n=e.players[e.active],o=e.players[G(e.active)],r=n.hand.length>=6;switch(a.kind){case"draw":return n.hand.length<=7?40:0;case"search-energy":return n.hand.filter(i=>T(i.cardId).type==="energy").length<=2&&n.hand.length<=6&&da(e,e.active)?45:0;case"cancel":case"drain":return 0;case"summon":{let i=N.maxBoard-n.board.length;return i>=2||n.board.length===0?Math.min(i,a.count??1)*8:0}case"damage":{if(a.to==="all-enemy-creatures"){let l=o.board.filter(m=>m.health<=a.amount),f=o.board.reduce((m,v)=>m+Math.min(v.health,a.amount),0),c=l.reduce((m,v)=>m+oa(v),0)+f;return l.length>=2||c>=30||r&&f>0?c:0}if(a.to==="enemy-hero")return a.amount;if(!t)return 0;if(t.kind==="hero")return t.player===e.active?-100:r||o.hp<=14?a.amount*3:0;let i=_(e,t.id);return!i||i.owner===e.active?-100:i.health>a.amount?r?a.amount:0:oa(i)-Math.max(0,a.amount-i.health)*3}case"heal":{if(a.to==="self-hero")return Math.min(a.amount,n.maxHp-n.hp);if(!t)return 0;if(nr(e,t)!==e.active)return-100;let i=t.kind==="hero"?n.maxHp-n.hp:(_(e,t.id)?.maxHealth??0)-(_(e,t.id)?.health??0),l=Math.min(a.amount,i);return l>=Math.min(3,a.amount)||r&&l>0?l*3:0}case"buff":{if(!t||t.kind!=="creature")return 0;let i=_(e,t.id);if(!i||i.owner!==e.active)return-100;let l=ie(i),f=20+i.attack-l*6+(i.keywords.includes("taunt")?3:0);return l<=1||r?Math.max(1,f):0}}}var Ta=(e,a)=>{let t=ve(e,a.instanceId);return t?Zt(t).reduce((n,o)=>n+ur(e,o,a.target),0):0};function $e(e,a,t){if(e.length===0)return;let n=e.map(a),o=Math.max(...n);return t.pick(e.filter((r,i)=>n[i]===o))}function pr(e,a,t){let n=a.filter(Je).filter(i=>ve(e,i.instanceId)?.type==="creature"),o=e.config.frontRangedCoin&&!ia(e.players[e.active]),r=$e(n,i=>{let l=ve(e,i.instanceId);return(o&&l.attackType==="melee"?1e6:0)+(l.attack+l.health+l.energyCost*3)*1e3+Math.max(-999,Ta(e,i))},t);return r&&rr(e,a,r)}function fr(e,a,t){let n=a.filter(Je).filter(r=>ve(e,r.instanceId)?.type==="spell"),o=$e(n,r=>Ta(e,r),t);return o&&Ta(e,o)>0?o:void 0}var mr=N.maxHand-1;function hr(e,a,t){let n=a.filter(er),o=m=>_(e,m.creatureId),r=m=>{let v=o(m),A=ke(v)?8:0;return(v.attack*ha(e,v)+v.health*.4)*10/ie(v)+A},i=n.filter(m=>Ra(e,o(m))&&Se(e,o(m)).length>0),l=$e(i,r,t);if(l)return l;let{attachesLeft:f,hand:c}=e.players[e.active];return f!==null||c.length>=mr?$e(n,r,t):void 0}function ot(e,a){let t=_(e,a.attackerId),n=ha(e,t);if(a.target.kind==="hero"){let i=a.lane!==void 0&&Ue(e,a.lane)?12:0;return(t.attack>=e.players[a.target.player].hp?1e3:30+t.attack*4)*n-i}let o=_(e,a.target.id),r=Ue(e,R(o.slot))?4:0;return t.attack<o.health?Math.max(0,t.attack*n-r):(40+oa(o)-(t.attack-o.health))*n-r}var gr=e=>e*2+Math.min(e,10)*2;function ze(e,a){if(e.winner!==null)return e.winner===a?1e4:e.winner==="draw"?0:-1e4;let t=n=>{let o=e.players[n];return gr(o.hp)+o.board.reduce((r,i)=>r+oa(i)+i.health*2,0)};return t(a)-t(G(a))}var yr=12,vr=25;function st(e,a,t){let n=_(e,e.pending.attackerId);if(!n||!de(e,n))return ze(Ce(e,a),t);let o={...e,config:{...e.config,frontRangedCoin:!1}},r=ze(Ce(o,a),t),i=structuredClone(o);_(i,n.instanceId).attack=0;let l=Ce(i,a),f=_(l,n.instanceId);return f&&(f.attack=n.attack),(r+ze(l,t))/2}function $r(e,a){let t=a.find(Yt),n={type:"pass"};if(!t)return n;let o=G(e.active);return st(e,t,o)-st(e,n,o)>=yr?t:n}function kr(e,a,t){let n=ze(e,e.active),o=i=>ze(Ce(e,i),e.active)-n,r=$e(a.filter(Yt),o,t);return r&&o(r)>=vr?r:void 0}function br(e,a,t){let n=e.players[e.active].board.filter(f=>R(f.slot)===t).length,o=e.players[G(e.active)].board,r=o.filter(f=>be(f.direction,f.slot).includes(t)).reduce((f,c)=>f+c.attack,0);if(a.effects.some(f=>"to"in f&&f.to==="column-allies"))return n>0?n*20+r:0;let i=o.filter(f=>R(f.slot)===t).length;if(a.trigger==="enter")return 10+(i===0?10:0)+r/4;let l=a.effects.some(f=>"to"in f&&f.to==="column-enemies")?i*8:0;return 5+r+l+(n>0?4:2)}function xr(e,a,t){let n=a.filter(Je).filter(i=>ve(e,i.instanceId)?.type==="trap"),o=i=>br(e,ve(e,i.instanceId),i.column),r=$e(n,o,t);return r&&o(r)>0?r:void 0}function Er(e){let a=new La(e);return{name:"Guloso",chooseAction(t){let n=Z(t);if(t.pending)return $r(t,n);let o=t.players[t.active];if(le(o))return or(t,n,a);let r=dr(t,n)??pr(t,n,a)??xr(t,n,a)??kr(t,n,a)??hr(t,n,a)??fr(t,n,a)??lr(t,n.filter(na));if(r)return r;let i=n.filter(Jt),l=$e(i,v=>ot(t,v),a);if(l&&ot(t,l)>=30)return l;let f=n.filter(na),c=rt(t,f,"hero");return c||l||rt(t,f,"attackers")||(f.filter(v=>{let A=_(t,v.creatureId);return A!==void 0&&A.attack>0&&A.attackType==="melee"&&!te(A.slot)&&te(v.slot)&&!o.board.some(M=>M.slot===v.slot)}).sort((v,A)=>Aa(v.slot)-Aa(A.slot))[0]??{type:"end-turn"})}}}var it=e=>`${te(e)?"frente":"trás"}, ${ja[R(e)]??""}`;function wr(e){let a=new Map,t=r=>e.labels[r],n=r=>a.get(r)??r,o=r=>r.kind==="hero"?`herói de ${t(r.player)}`:n(r.id);return r=>{switch(r.type){case"turn-start":return`
+── Turno ${r.turn} · ${t(r.player)} ──`;case"draw":return e.showDraws?`${t(r.player)} compra ${T(r.cardId).name}`:null;case"burn":return`${t(r.player)} queima ${T(r.cardId).name} (mão cheia)`;case"fatigue":return`${t(r.player)} sofre ${r.damage} de fadiga`;case"play":return`${t(r.player)} joga ${T(r.cardId).name}`;case"attach":return`  ${T(r.cardId).name} ligada em ${n(r.creatureId)}`;case"summon":return a.set(r.creatureId,T(r.cardId).name),`  ${T(r.cardId).name} entra em campo (${it(r.slot)})`;case"move":return r.swappedWith?`  ${n(r.creatureId)} troca de lugar com ${n(r.swappedWith)}`:`  ${n(r.creatureId)} vai para ${it(r.to)}`;case"attack":{let i=r.target.kind==="hero"?` pela ${he(r.column)}`:"";return`  ${n(r.attackerId)} ataca ${o(r.target)}${i}`}case"coin":return`    moeda: ${r.heads?"cara, o golpe acerta":"coroa, o ataque não tem efeito"}`;case"set-trap":{let i=r.player===e.secretTraps?"uma armadilha":T(r.cardId).name;return`${t(r.player)} arma ${i} na ${he(r.column)}`}case"trap":return`  Armadilha ativada na ${he(r.column)}: ${T(r.cardId).name} (${t(r.player)})`;case"cancel":return`    ataque de ${n(r.attackerId)} é anulado`;case"drain":return`    ${n(r.creatureId)} perde ${T(r.cardId).name}`;case"search":{let i=r.cardIds.length;return`  ${t(r.player)} busca ${i} ${i===1?"energia":"energias"} no baralho`}case"damage":return`    ${o(r.target)} sofre ${r.amount} de dano`;case"heal":return`    ${o(r.target)} recupera ${r.amount} de vida`;case"buff":return`    ${o(r.target)} ganha +${r.attack}/+${r.health}`;case"death":return`  ${T(r.cardId).name} morre`;case"game-over":return r.winner==="draw"?`
+Empate!`:`
+Vitória de ${t(r.winner)}!`}}}var Ir=[{type:"energy",id:"fire_energy",name:"Energia de Fogo",faction:"fire",text:"Ligue numa criatura de Fogo ou neutra."},{type:"energy",id:"forest_energy",name:"Energia da Floresta",faction:"forest",text:"Ligue numa criatura da Floresta ou neutra."}],Ar=[{type:"creature",id:"squire",name:"Escudeiro",faction:"neutral",energyCost:1,attack:1,health:3,attackType:"melee",direction:"straight",keywords:["taunt"],text:"Provocar."},{type:"creature",id:"scout",name:"Batedor",faction:"neutral",energyCost:1,attack:4,health:2,attackType:"ranged",direction:"straight",text:""},{type:"spell",id:"study",name:"Estudo Arcano",faction:"neutral",effects:[{kind:"draw",count:2}],text:"Compre 2 cartas."},{type:"spell",id:"energy_search",name:"Busca de Energia",faction:"neutral",effects:[{kind:"search-energy",count:2}],text:"Busque 2 energias no seu baralho e leve para a mão."},{type:"trap",id:"spike_pit",name:"Fosso de Estacas",shortName:"Fosso",faction:"neutral",trigger:"attack",effects:[{kind:"damage",amount:3,to:"intruder"}],text:"Quando atacam por aqui: 3 de dano ao atacante."},{type:"trap",id:"barricade",name:"Barreira",shortName:"Barreira",faction:"neutral",trigger:"manual",effects:[{kind:"cancel"}],text:"Anule um ataque que passe por aqui."},{type:"creature",id:"wall_guard",name:"Guarda da Muralha",faction:"neutral",energyCost:2,attack:2,health:5,attackType:"melee",direction:"straight",keywords:["taunt"],text:"Provocar."},{type:"creature",id:"mercenary",name:"Mercenário",faction:"neutral",energyCost:1,attack:4,health:3,attackType:"melee",direction:"diagonal",text:""},{type:"creature",id:"knight",name:"Cavaleiro",faction:"neutral",energyCost:2,attack:4,health:5,attackType:"melee",direction:"wide",text:""},{type:"creature",id:"stone_golem",name:"Golem de Pedra",faction:"neutral",energyCost:2,attack:4,health:8,attackType:"melee",direction:"straight",keywords:["taunt"],text:"Provocar."},{type:"creature",id:"mountain_giant",name:"Gigante das Montanhas",faction:"neutral",energyCost:3,attack:8,health:8,attackType:"melee",direction:"wide",text:""}],Tr=[{type:"spell",id:"spark",name:"Faísca",faction:"fire",targeting:"any-character",effects:[{kind:"damage",amount:2,to:"target"}],text:"Cause 2 de dano a um alvo."},{type:"creature",id:"ember_cultist",name:"Cultista Ardente",faction:"fire",energyCost:1,attack:2,health:1,attackType:"melee",direction:"wide",text:""},{type:"creature",id:"ember_wolf",name:"Lobo de Brasa",faction:"fire",energyCost:1,attack:3,health:2,attackType:"melee",direction:"diagonal",text:""},{type:"creature",id:"flame_mage",name:"Mago Incendiário",faction:"fire",energyCost:1,attack:2,health:3,attackType:"ranged",direction:"diagonal",targeting:"enemy-character",onPlay:[{kind:"damage",amount:1,to:"target"}],text:"Grito de guerra: cause 1 de dano a um inimigo."},{type:"creature",id:"phoenix",name:"Fênix",faction:"fire",energyCost:2,attack:3,health:3,attackType:"ranged",direction:"wide",onDeath:[{kind:"summon",cardId:"cinder"}],text:"Último suspiro: invoque uma Cinza Viva."},{type:"spell",id:"fireball",name:"Bola de Fogo",faction:"fire",targeting:"any-character",effects:[{kind:"damage",amount:4,to:"target"}],text:"Cause 4 de dano a um alvo."},{type:"spell",id:"firestorm",name:"Tempestade de Fogo",faction:"fire",effects:[{kind:"damage",amount:2,to:"all-enemy-creatures"}],text:"Cause 2 de dano a todas as criaturas inimigas."},{type:"creature",id:"crimson_dragon",name:"Dragão Carmesim",faction:"fire",energyCost:3,attack:5,health:6,attackType:"ranged",direction:"wide",onPlay:[{kind:"damage",amount:3,to:"enemy-hero"}],text:"Grito de guerra: cause 3 de dano ao herói inimigo."},{type:"creature",id:"ember_gatherer",name:"Catadora de Brasas",faction:"fire",energyCost:1,attack:2,health:2,attackType:"ranged",direction:"straight",onPlay:[{kind:"search-energy",count:1}],text:"Grito de guerra: busque 1 energia no baralho."},{type:"trap",id:"ember_mine",name:"Mina de Brasas",shortName:"Mina",faction:"fire",trigger:"enter",effects:[{kind:"damage",amount:2,to:"intruder"}],text:"Quando um inimigo entra aqui: 2 de dano a ele."},{type:"trap",id:"ash_burst",name:"Explosão de Cinzas",shortName:"Cinzas",faction:"fire",trigger:"manual",effects:[{kind:"damage",amount:2,to:"column-enemies"}],text:"2 de dano aos inimigos daqui e a quem atacar por aqui."},{type:"creature",id:"cinder",name:"Cinza Viva",faction:"fire",energyCost:1,attack:2,health:1,attackType:"melee",direction:"wide",collectible:!1,text:""}],Cr=[{type:"spell",id:"sap",name:"Seiva Curativa",faction:"forest",targeting:"friendly-character",effects:[{kind:"heal",amount:4,to:"target"}],text:"Restaure 4 de vida de um aliado."},{type:"creature",id:"druid_apprentice",name:"Druida Aprendiz",faction:"forest",energyCost:1,attack:2,health:2,attackType:"ranged",direction:"diagonal",targeting:"friendly-creature",onPlay:[{kind:"buff",attack:1,health:1,to:"target"}],text:"Grito de guerra: dê +1/+1 a uma criatura aliada."},{type:"spell",id:"blessing",name:"Bênção da Mata",faction:"forest",targeting:"friendly-creature",effects:[{kind:"buff",attack:2,health:2,to:"target"}],text:"Dê +2/+2 a uma criatura aliada."},{type:"creature",id:"forest_bear",name:"Urso da Floresta",faction:"forest",energyCost:2,attack:3,health:3,attackType:"melee",direction:"wide",keywords:["taunt"],text:"Provocar."},{type:"creature",id:"wandering_priest",name:"Sacerdote Viajante",faction:"forest",energyCost:1,attack:3,health:3,attackType:"ranged",direction:"straight",targeting:"friendly-character",onPlay:[{kind:"heal",amount:3,to:"target"}],text:"Grito de guerra: restaure 3 de vida de um aliado."},{type:"spell",id:"call_of_roots",name:"Chamado das Raízes",faction:"forest",effects:[{kind:"summon",cardId:"sprout",count:3}],text:"Invoque 3 Mudas."},{type:"creature",id:"grove_spirit",name:"Espírito do Bosque",faction:"forest",energyCost:2,attack:2,health:4,attackType:"ranged",direction:"any",onDeath:[{kind:"summon",cardId:"sprout",count:2}],text:"Último suspiro: invoque 2 Mudas."},{type:"creature",id:"ancient_ent",name:"Ent Ancestral",faction:"forest",energyCost:3,attack:5,health:7,attackType:"melee",direction:"wide",keywords:["taunt"],onPlay:[{kind:"heal",amount:5,to:"self-hero"}],text:"Provocar. Grito de guerra: restaure 5 de vida do seu herói."},{type:"creature",id:"sap_collector",name:"Coletora de Seiva",faction:"forest",energyCost:1,attack:2,health:3,attackType:"melee",direction:"wide",onPlay:[{kind:"search-energy",count:1}],text:"Grito de guerra: busque 1 energia no baralho."},{type:"trap",id:"draining_roots",name:"Raízes Sugadoras",shortName:"Raízes",faction:"forest",trigger:"attack",effects:[{kind:"drain",count:1,to:"intruder"}],text:"Quando atacam por aqui: o atacante perde 1 energia."},{type:"trap",id:"bark_shield",name:"Casca Protetora",shortName:"Casca",faction:"forest",trigger:"manual",effects:[{kind:"buff",attack:0,health:4,to:"column-allies"}],text:"Suas criaturas daqui ganham +0/+4."},{type:"creature",id:"sprout",name:"Muda",faction:"forest",energyCost:1,attack:1,health:1,attackType:"melee",direction:"straight",collectible:!1,text:""}],Ba=[...Ir,...Ar,...Tr,...Cr];bt(Ba);bt([{type:"spell",id:_e,name:"Carta oculta",faction:"neutral",effects:[],text:""}]);var Sr={name:"Bot",the:"O Bot",of:"do Bot",turn:"Turno do Bot"},qr={name:"Oponente",the:"O oponente",of:"do oponente",turn:"Turno do oponente"};function lt(e){return Object.entries(e).flatMap(([a,t])=>Array(t).fill(a))}var X={fire:{name:"Fogo Ardente",cards:lt({fire_energy:22,energy_search:2,ember_gatherer:2,spike_pit:2,barricade:1,ember_mine:2,ash_burst:2,squire:2,spark:2,ember_cultist:1,scout:2,ember_wolf:2,flame_mage:2,mercenary:2,wall_guard:1,phoenix:2,fireball:2,knight:2,firestorm:1,stone_golem:2,crimson_dragon:2,mountain_giant:2})},forest:{name:"Floresta Viva",cards:lt({forest_energy:22,energy_search:2,sap_collector:2,spike_pit:2,barricade:1,draining_roots:2,bark_shield:2,squire:2,sap:1,scout:2,druid_apprentice:2,blessing:2,study:1,forest_bear:2,wandering_priest:2,call_of_roots:2,wall_guard:2,grove_spirit:2,knight:2,stone_golem:2,ancient_ent:2,mountain_giant:1})}};function Lr(e){let a=[];e.length!==N.deckSize&&a.push(`O baralho precisa ter ${N.deckSize} cartas (tem ${e.length}).`);let t=new Map;for(let n of e)t.set(n,(t.get(n)??0)+1);for(let[n,o]of t){if(!$n(n)){a.push(`Carta desconhecida: ${n}`);continue}let r=T(n);r.collectible===!1&&a.push(`${r.name} não pode entrar em baralhos.`),r.type!=="energy"&&o>N.maxCopies&&a.push(`Máximo de ${N.maxCopies} cópias por carta: ${r.name} (${o}).`)}return a}function ct(e,a){return{id:e,hp:N.startingHp,maxHp:N.startingHp,attachesLeft:a.energyPerTurn,movesLeft:a.movesPerTurn,deck:[],hand:[],board:[],traps:[],fatigue:0}}function dt(e){for(let n of[0,1]){let o=Lr(e.decks[n]);if(o.length>0)throw new Error(`Baralho do jogador ${n+1} inválido:
+- ${o.join(`
+- `)}`)}let a={...Ge,...e.config},t={players:[ct(0,a),ct(1,a)],config:a,active:0,pending:null,turn:0,winner:null,rngState:(e.seed??Date.now())>>>0,nextId:1,log:[]};for(let n of[0,1]){let o=e.decks[n].map(r=>({instanceId:wt(t),cardId:r}));Et(t,o),t.players[n].deck=o}for(let n of[0,1])for(let o=0;o<N.startingHand;o++)Ma(t,n);return Ut(t),t}var Na=(e,a="")=>`<svg viewBox="0 0 24 24" aria-hidden="true" ${a}>${e}</svg>`,ge=e=>Na(`<path d="${e}"/>`),Mr={taunt:ge("M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5l-8-3z")},ga={fire:ge("M12.5 1.5c.6 4-1.4 5.6-3.4 8-1.6 1.9-3.3 3.9-3.3 6.8a6.200 6.200 0 0 0 12.4 0c0-2.600-1.100-4.600-2.500-6.200-.2 1.600-.9 2.700-2.100 3.300.9-4.400-.1-8.600-1.100-11.900z"),forest:ge("M20.500 3.500C11 3.200 4.500 8 4.500 14.500c0 1.600.4 3 1.100 4.200L3 21.300 4.700 23l2.700-2.700c1.100.6 2.400.9 3.800.9 6.700 0 10.300-7.200 9.300-17.7zM8.300 17.400l-1.4-1.4 8-8 1.4 1.4z"),neutral:ge("M12 1.500 14.700 9.3 22.500 12 14.700 14.700 12 22.500 9.3 14.700 1.500 12 9.3 9.3z")},Ie=e=>Na(e,'class="line"'),za={melee:ge("M21.500 2.500 20.600 8 10.800 17.800 6.200 13.200 16 3.400ZM4.600 11.800 12.200 19.400 10.400 21.200 2.800 13.600ZM5 15.800 8.200 19 4.800 22.400 1.600 19.200Z"),ranged:Ie('<path d="M7 2.500c9 4 9 15 0 19M7 2.500v19M2 12h19.500M17.500 8l4 4-4 4"/>')},ut="M12 21V3.500M8 7.500l4-4 4 4",pt="M9.500 21 3.500 9M2.800 14.500 3.500 9l4.800 2.600M14.500 21l6-12M21.200 14.500 20.500 9l-4.800 2.600",Or="M12 15V3.500M8 7.500l4-4 4 4M2.500 19.500h19M6 16l-3.500 3.500L6 23M18 16l3.500 3.500L18 23",Xt={straight:Ie(`<path d="${ut}"/>`),diagonal:Ie(`<path d="${pt}"/>`),wide:Ie(`<path d="${ut}${pt}"/>`),any:Ie(`<path d="${Or}"/>`)},en=Na('<text x="12" y="18" text-anchor="middle" font-size="18" font-weight="800">½</text>'),ye={trap:ge("M2 21.5v-3h20v3zM3 17 5.8 7.5 8.4 14 12 2.5 15.600 14 18.200 7.500 21 17z"),auto:Ie('<path d="M19.5 12a7.5 7.5 0 1 1-2.4-5.5M18 2.5v4.5h-4.5"/>'),manual:ge("M9 12V4.2a1.6 1.6 0 0 1 3.2 0V10l5.6 1.2c1.3.3 2.1 1.5 1.9 2.8l-.9 6.2c-.2 1.2-1.2 2.1-2.4 2.1h-5.5c-.8 0-1.5-.4-2-1l-4.4-5.600c-.6-.8-.5-1.900.3-2.500.7-.6 1.700-.5 2.400.1L9 15z")},ft=Object.keys(X),Ha={fire:{faction:"fire",blurb:"Dano direto e criaturas agressivas. Tenta decidir o jogo cedo."},forest:{faction:"forest",blurb:"Provocar, cura e fichas. Prefere o jogo longo."}},mt={taunt:"Provocar"},jr={neutral:"Neutras",fire:"Fogo",forest:"Floresta"},Pr=["melee","ranged"],Dr=["straight","diagonal","wide","any"],Ca={all:"Todas",melee:se.melee,ranged:se.ranged,spell:"Feitiços",trap:"Armadilhas",energy:"Energia"},Fr={"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"},H=e=>e.replace(/[&<>"']/g,a=>Fr[a]??a),ht=e=>e in X,He=e=>e.kind==="hero"?`hero-${e.player}`:`c-${e.id}`,W=e=>e.state.winner===null&&e.state.active===e.human&&!e.state.pending&&!e.busy&&!e.over&&!e.waiting,Sa=e=>e.state.winner===null&&e.state.pending!==null&&Be(e.state)===e.human&&!e.busy&&!e.over&&!e.waiting,an=e=>e.trigger==="manual"?"manual":"auto",sa=e=>e.charAt(0).toLowerCase()+e.slice(1);function tn(e,a,t){return e.type!=="creature"?"":t>e.health?"buffed":a<t?"hurt":""}function _r(e){let a=Math.max(...Ba.map(n=>n.type==="creature"?n.energyCost:0)),t=Array(a).fill(0);for(let n of e)n.type==="creature"&&(t[n.energyCost-1]=(t[n.energyCost-1]??0)+1);return t}var Ae=(e,a,t)=>`${e} ${e===1?a:t}`,nn=e=>e===null?"quantas quiser no seu turno":`${e} por turno`,Rr=e=>e==="neutral"?"energia de qualquer tipo":Ot[e];function rn(e,a){return Array.from({length:e.energyCost},(t,n)=>{let o=a?.[n],r=o?T(o).faction:e.faction;return`<i class="orb f-${r}${a&&!o?" empty":""}">${ga[r]}</i>`}).join("")}function Ye(e,a={}){let t=`<span class="kind">${e.type==="energy"?"Energia":"Feitiço"}</span>`,n=`<span class="mono">${H(e.name.slice(0,1))}</span>`,o="";if(e.type==="creature"){let r=a.creature??{attack:e.attack,health:e.health,maxHealth:e.health};t=`<span class="atype ${e.attackType}">${za[e.attackType]}<span>${se[e.attackType]}</span></span>
+  <span class="aim">${Xt[e.direction]}<span>${qe[e.direction]}</span></span>`,o=`<span class="atk">${r.attack}</span><span class="hp ${tn(e,r.health,r.maxHealth)}">${r.health}</span>`,n+=`<span class="ecost" title="Energia para atacar">${rn(e,a.creature?.attached)}</span>`,e.attackType==="ranged"&&(n+=`<span class="coinmark" title="Atacando da frente contra uma linha de frente ocupada, joga uma moeda">${en}<span>Moeda na frente</span></span>`),e.collectible===!1&&(n+='<span class="token">Ficha</span>')}else if(e.type==="energy")n=`<i class="orb big f-${e.faction}">${ga[e.faction]}</i>`;else if(e.type==="trap"){let r=an(e);t=`<span class="ttype ${r}">${ye[r]}<span>${pa[e.trigger]}</span></span>
+  <span class="kind">Armadilha</span>`,n=`<span class="tmark">${ye.trap}</span>`}return`<span class="in ${e.type}">
+  <span class="cname">${H(e.name)}</span>
+  <span class="art">${n}</span>
+  ${t}
+  <span class="ctext">${H(e.text)}</span>
+  ${o}
+</span>`}function on(e){if(e.type==="trap")return`${e.name}, armadilha ${sa(pa[e.trigger])}`;if(e.type!=="creature")return`${e.name}, ${e.type==="spell"?"feitiço":"carta de energia"}`;let a=`${se[e.attackType]}, ${qe[e.direction]}`;return`${e.name}, ${a}, precisa de ${e.energyCost} de energia para atacar`}function Br(e,a,t){let n=T(a.cardId),o=a.keywords.map(A=>`<span title="${mt[A]}">${Mr[A]}</span>`).join(""),r=ke(a)?be(a.direction,a.slot):[],i=[0,1,2].map(A=>`<i class="${r.includes(A)?"on":""}"></i>`).join(""),l=["tile",`f-${n.faction}`,a.attackType,a.keywords.includes("taunt")?"taunt":"",ie(a)===0?"powered":"unpowered",t.ready?"ready":"",t.selected?"selected":"",t.target?"targetable":"",t.swap?"swap":"",t.spent?"spent":"",t.column?"trapcol":"",t.attacking?"attacking":"",t.threatened?"threatened":"",e.seen.has(a.instanceId)?"":"enter"].filter(Boolean).join(" "),f=te(a.slot)?"na frente":"na retaguarda",c=e.game!==null&&de(e.game.state,a),m=a.keywords.map(A=>`, ${mt[A]}`).join(""),v=`${n.name}, ${a.attack} de ataque, ${a.health} de vida, ${se[a.attackType]}, ${qe[a.direction]}${m}, energia ${a.attached.length} de ${a.energyCost}, ${f}, coluna ${ja[R(a.slot)]}${c?", joga moeda ao atacar":""}${t.swap?", trocar de lugar":""}`;return`<button class="${l}" data-act="creature" data-id="${a.instanceId}" data-col="${R(a.slot)}" data-ref="c-${a.instanceId}" data-card="${a.cardId}" data-creature="${a.instanceId}" data-seen="${a.instanceId}" aria-label="${H(v)}">
+  <span class="in">
+    <span class="cname">${H(n.name)}</span>
+    <span class="art"><span class="mono">${H(n.name.slice(0,1))}</span><span class="type ${a.attackType}" title="${se[a.attackType]}">${za[a.attackType]}</span>${c?`<span class="coinrisk" title="Na frente: joga uma moeda ao atacar">${en}</span>`:""}${n.type==="creature"?`<span class="ecost" title="Energia ligada: ${a.attached.length} de ${a.energyCost}">${rn(n,a.attached)}</span>`:""}</span>
+    <span class="tags">${o}</span>
+    <span class="reach" title="${r.length?"Colunas que alcança daqui":"Não ataca deste espaço"}">${i}</span>
+    <span class="atk">${a.attack}</span><span class="hp ${tn(n,a.health,a.maxHealth)}">${a.health}</span>
+  </span>
+</button>`}function sn(){let e=Pr.map(t=>`<div class="rule"><span class="badge ${t}">${za[t]}</span>
+    <p><b>${se[t]}.</b> ${Ct[t]}</p></div>`).join(""),a=Dr.map(t=>`<div class="rule"><span class="badge dir">${Xt[t]}</span>
+    <p><b>${qe[t]}.</b> ${Pa[t]}</p></div>`).join("");return`<div class="guide">
+  <div class="energyrule"><span class="orbs">${["fire","forest","neutral"].map(t=>`<i class="orb f-${t}">${ga[t]}</i>`).join("")}</span>
+    <p><b>Energia.</b> Jogar cartas é de graça. Para atacar, a criatura precisa ter ligadas as energias que pede: você liga ${nn(Ge.energyPerTurn)}, e elas ficam na criatura até a morte. No primeiro turno da partida (o de quem começa) não se liga energia. Cada criatura ataca uma vez por turno, já a partir do turno em que entra. Criaturas de Fogo e da Floresta só aceitam a própria energia; as neutras (estrela) aceitam qualquer uma. Quem ataca não leva dano de volta.</p></div>
+  <div class="energyrule"><span class="orbs trapicons"><i>${ye.auto}</i><i>${ye.manual}</i></span>
+    <p><b>Armadilhas.</b> Arme de graça, virada para baixo, numa das três colunas do seu campo (uma por coluna). Ela só reage ao que acontece ali e é descartada depois de agir. As <b>automáticas</b> disparam sozinhas; as <b>manuais</b> você ativa quando quiser, no seu turno ou respondendo a um ataque, a partir do turno seguinte. Num ataque ao herói, quem ataca escolhe por qual coluna livre passar.</p></div>
+  <div class="rulelist">${e}</div>
+  <div class="rulelist">${a}</div>
+  <p class="hint">Para atacar o herói, a criatura precisa de uma coluna sem nenhuma criatura inimiga entre as que ela alcança. Provocar só obriga quem consegue alcançar o provocador.</p>
+</div>`}function Nr(e){let a=e.settings,t=ft.map(i=>{let l=X[i],f=Ha[i],c=l.cards.map(T),m=O=>c.filter(h=>h.type==="creature"&&h.attackType===O).length,v=c.filter(O=>O.type==="spell").length,A=c.filter(O=>O.type==="energy").length,M=c.filter(O=>O.type==="trap").length,P=_r(c),z=Math.max(...P,1),x=P.map((O,h)=>`<div><span>${`${h+1} ${h===0?"energia":"energias"}`}</span><i style="width:${Math.round(O/z*100)}%"></i><b>${O}</b></div>`).join("");return`<input class="vh" type="radio" name="yourDeck" id="yd-${i}" value="${i}" ${a.yourDeck===i?"checked":""}>
+    <label class="deckopt f-${f.faction}" for="yd-${i}">
+      <h3>${H(l.name)}</h3>
+      <p>${H(f.blurb)}</p>
+      <div class="spread" role="group" aria-label="Quanta energia as criaturas pedem para atacar"><small>Criaturas por energia pedida</small>${x}</div>
+      <span class="deckmeta">${m("melee")} corpo a corpo · ${m("ranged")} à distância · ${Ae(v,"feitiço","feitiços")} · ${Ae(M,"armadilha","armadilhas")} · ${Ae(A,"energia","energias")}</span>
+    </label>`}).join(""),n=(i,l,f,c)=>`<input class="vh" type="radio" name="${i}" id="${i}-${l}" value="${l}" ${c?"checked":""}><label class="seg" for="${i}-${l}">${H(f)}</label>`,o=ft.map(i=>n("foeDeck",i,X[i].name,a.foeDeck===i)).join(""),r=Ge.movesPerTurn;return`<div class="screen"><div class="wrap">
+  <div>
+    <h1 class="hero-title">Arena de Cartas</h1>
+    <p class="lead">${a.mode==="online"&&a.code.length===6?"Convite para uma sala: escolha seu baralho e toque em Entrar, logo abaixo.":"Jogue contra um bot ou contra outra pessoa pela internet."}</p>
+  </div>
+    <div class="field"><span class="lbl">Como jogar</span><div class="segs">
+      ${n("mode","bot","Contra o bot",a.mode==="bot")}${n("mode","online","Online com outra pessoa",a.mode==="online")}
+    </div></div>
+    <div class="field"><span class="lbl">Seu baralho</span><div class="decks">${t}</div></div>
+    ${a.mode==="online"?Xa(a):""}
+    <div class="opts" ${a.mode==="online"?"hidden":""}>
+    <div class="field"><span class="lbl">Baralho do bot</span><div class="segs">${o}</div></div>
+    <div class="field"><span class="lbl">Bot</span><div class="segs">
+      ${n("botKind","greedy","Guloso",a.botKind==="greedy")}${n("botKind","random","Aleatório",a.botKind==="random")}
+    </div><p class="hint">O guloso baixa as criaturas mais fortes, arma armadilhas nas colunas ameaçadas, guarda a energia até alguém poder atacar, guarda feitiços para quando rendem e usa o movimento para mirar. Ele não olha quais são as suas armadilhas. O aleatório faz qualquer jogada legal.</p></div>
+    <div class="field"><span class="lbl">Quem começa</span><div class="segs">
+      ${n("first","you","Você",a.first==="you")}${n("first","bot","Bot",a.first==="bot")}${n("first","random","Sorteio",a.first==="random")}
+    </div></div>
+    <div class="field"><label class="lbl" for="seed">Seed (opcional)</label>
+      <input class="input" id="seed" inputmode="numeric" placeholder="vazio = partida nova" value="${H(a.seed)}">
+      <p class="hint">Com a mesma seed o baralho embaralha igual, o que ajuda a repetir um problema.</p></div>
+  </div>
+  <div class="actions">
+    ${a.mode==="online"?"":'<button class="btn primary" data-act="start">Jogar</button>'}
+    <button class="btn" data-act="catalog">Ver todas as cartas</button>
+  </div>
+  <div class="field"><span class="lbl">Como funciona o campo</span>${sn()}</div>
+  <p class="rules">${N.startingHp} de vida · baralho de ${N.deckSize} cartas · cada um começa com ${N.startingHand} cartas e faz ${Ae(Ge.drawPerTurn,"compra","compras")} por turno · sem energia no primeiro turno da partida · campo com ${N.frontSlots} espaços na frente e ${N.backSlots} atrás · o meio da frente nunca pode ficar vazio · 1 armadilha por coluna · ${r} movimento ou troca por turno · mão de ${N.maxHand} cartas</p>
+</div></div>`}function zr(e,a){return a==="all"?!0:a==="spell"||a==="trap"||a==="energy"?e.type===a:e.type==="creature"&&e.attackType===a}function Hr(e){let a=Object.keys(Ca).map(n=>`<button class="chip" data-act="filter" data-id="${n}" aria-pressed="${e.filter===n}">${Ca[n]}</button>`).join(""),t=["neutral","fire","forest"].map(n=>{let o=Ba.filter(r=>r.faction===n&&zr(r,e.filter)).map(r=>`<div class="card static f-${r.faction}" role="img" aria-label="${H(`${on(r)}. ${r.text}`)}">${Ye(r)}</div>`).join("");return o?`<section class="cat-section"><h2>${jr[n]}</h2><div class="cat-grid">${o}</div></section>`:""}).join("");return`<div class="screen"><div class="wrap wide">
+  <div class="actions"><button class="btn" data-act="back">Voltar</button><h1 class="hero-title" style="font-size:28px">Todas as cartas</h1></div>
+  <div class="segs" role="group" aria-label="Filtrar cartas">${a}</div>
+  ${sn()}
+  ${t}
+</div></div>`}function ln(e){if(!e.inspect)return'<p class="empty">Passe o mouse sobre uma carta ou criatura para ler os detalhes.</p>';let a=T(e.inspect.cardId),t=e.inspect.creatureId&&e.game?_(e.game.state,e.inspect.creatureId):void 0,n="";if(a.type==="creature"){let o=Ae(a.energyCost,"energia ligada","energias ligadas"),r=t?` Agora: ${t.attached.length} de ${t.energyCost}.`:"";n=`<p class="explain"><b>Energia.</b> Ataca com ${o} (${Rr(a.faction)}).${r}</p>
+    <p class="explain"><b>${se[a.attackType]}.</b> ${Ct[a.attackType]}</p>
+    <p class="explain"><b>${qe[a.direction]}.</b> ${Pa[a.direction]}</p>`}else a.type==="energy"?n=`<p class="explain">Você liga ${nn(Ge.energyPerTurn)}. Ela fica na criatura até a morte. No primeiro turno da partida não se liga energia.</p>`:a.type==="trap"&&(n=`<p class="explain"><b>${pa[a.trigger]}.</b> ${Cn[a.trigger]}</p>
+    <p class="explain">Fica virada para baixo numa coluna (uma por coluna) e é descartada depois de agir.</p>`);return`<div class="card static f-${a.faction}">${Ye(a,{creature:t})}</div>${n}`}function gt(e,a,t){let n=Ha[t.deckKey],o=Math.max(0,Math.min(100,Math.round(a.hp/a.maxHp*100))),r=t.foe?`<span class="backs" aria-hidden="true">${"<i></i>".repeat(a.hand.length)}</span>`:"",i=["hero",`f-${n.faction}`,t.target?"targetable":"",t.threatened?"threatened":"",e.state.active===a.id&&e.state.winner===null?"active":""].filter(Boolean).join(" "),l=t.target?"button":"div",f=`${t.label}: ${a.hp} de vida, ${Ae(a.hand.length,"carta","cartas")} na mão`;return`<${l} class="${i}" data-act="hero" data-id="${a.id}" data-ref="hero-${a.id}" aria-label="${H(f)}">
+  <span class="portrait">${H(X[t.deckKey].name.slice(0,1))}</span>
+  <span class="hinfo">
+    <span class="hname">${H(t.label)}<small>${H(X[t.deckKey].name)}</small></span>
+    <span class="hprow"><span class="hpnum">${a.hp}</span><span class="bar ${o<=30?"low":""}"><i style="width:${o}%"></i></span></span>
+    <span class="counts"><span class="nw">Baralho ${a.deck.length} · Mão ${a.hand.length}</span>${r}</span>
+  </span>
+</${l}>`}function Gr(e,a,t,n){let o=ee(a,n.side,t),r=he(t),i=`data-col="${t}" data-ref="t-${n.side}-${t}"`,l=o?`trap-${n.side}-${t}-${o.setTurn}`:"",f=o&&!e.seen.has(l)?" enter":"";if(n.lane){let A=o?`${ye.trap}<span>Oculta</span>`:"<span>Passar</span>",M=`Atacar pela ${r}${o?", que tem armadilha":""}`;return`<button class="tcell lanepick ${o?"facedown":""}" ${i} data-act="lane" aria-label="${M}">${A}</button>`}if(!o)return n.placing?`<button class="tcell open" ${i} data-act="column" aria-label="Armar na ${r}"><span>+ Armar</span></button>`:`<span class="tcell" ${i}></span>`;if(!n.mine)return`<button class="tcell facedown${f}" ${i} data-act="trap" data-side="${n.side}" data-seen="${l}" aria-label="Armadilha ${e.game.foe.of} na ${r}, virada para baixo">${ye.trap}<span>Oculta</span></button>`;let c=T(o.cardId),m=["tcell","mine",`f-${c.faction}`,n.ready?"ready":"",n.selected?"selected":""].filter(Boolean).join(" "),v=`Sua armadilha na ${r}: ${c.name}, ${sa(pa[c.trigger])}${n.ready?", pronta para ativar":""}`;return`<button class="${m}${f}" ${i} data-act="trap" data-side="${n.side}" data-card="${c.id}" data-seen="${l}" aria-label="${H(v)}">${ye[an(c)]}<span>${H(c.shortName)}</span></button>`}function Vr(e,a){let t=e.pending,n=t?ee(e,a,t.column):void 0,o=t?_(e,t.attackerId):void 0;if(!t||!n||!o)return"";let r=T(n.cardId),i=t.target,l=i.kind==="hero"?"seu herói":`seu ${T(_(e,i.id)?.cardId??"").name}`,f=de(e,o)?" Depois da sua resposta, o golpe ainda depende da moeda.":"",c=`${T(o.cardId).name} (${o.attack} de ataque) vai atingir ${l} pela ${he(t.column)}.${f}`;return`<div class="respond" role="dialog" aria-label="Responder com armadilha">
+  <div class="card static f-${r.faction}">${Ye(r)}</div>
+  <div class="rtext">
+    <h2>Ativar armadilha?</h2>
+    <p>${H(c)}</p>
+    <div class="actions"><button class="btn primary" data-act="respond">Ativar</button><button class="btn" data-act="pass">Deixar passar</button></div>
+  </div>
+</div>`}function Ur(e){let a=e.cardId?T(e.cardId):void 0,t=a?`<div class="card static f-${a.faction}">${Ye(a)}</div>`:"",n="";if(e.coin!==void 0){let o=e.coin?"Cara":"Coroa",r=e.coin?"O golpe acerta":"Ataque sem efeito";n=`<div class="coinflip ${e.coin?"heads":"tails"}" role="status"><span class="disc">${o}</span><span class="outcome">${r}</span></div>`}return`<div class="reveal"><div class="by">${H(e.by)}</div>${t}${n}</div>`}function cn(e,a,t){let n=T(a.cardId).name;if(t.needMiddle)return`${n}: clique no meio da frente (marcado) para ocupá-lo.`;let o=[];t.attack&&o.push(de(e,a)?"atacar (½)":"atacar um alvo"),t.moves>0&&o.push("ir para um espaço livre"),t.swaps>0&&o.push("trocar com uma criatura sua");let r=o.pop(),i=o.length>0?`${o.join(", ")} ou ${r}`:r,l=[],f=ie(a);if(f>0&&(l.push(`Energia ${a.attached.length}/${a.energyCost}: ${f===1?"falta":"faltam"} ${f} para ela atacar.`),Qe(e)&&l.push(_a)),!ke(a))l.push("Corpo a corpo não ataca de trás.");else if(!(f>0)){if(a.attacksLeft<=0)l.push("Já atacou neste turno.");else if(!t.attack)l.push("Nenhum alvo na direção dela daqui.");else if(t.attack&&!t.hero&&!Se(e,a).some(c=>c.kind==="hero")){let c=Se(e,a).some(m=>m.kind==="creature"&&_(e,m.id)?.keywords.includes("taunt"));l.push(c?"Provocar no caminho.":"Sem coluna livre até o herói.")}}return e.players[a.owner].movesLeft===0&&l.push("Movimento do turno já usado."),[i?`${n}: ${i}.`:`${n} não pode fazer nada agora.`,...l].join(" ")}function Kr(e){let a=e.game;if(!a)return"";let t=a.state,n=G(a.human),o=t.players[a.human],r=t.players[n],i=W(a),l=Sa(a),f=i?Z(t):[],c=a.selection,m=i&&le(o),v=new Set,A=new Set,M=new Set,P=new Set,z=new Set,x=new Set,O=new Set,h=new Set,E=new Set,q=!1,L=!1;for(let k of f)k.type==="play-card"?(v.add(k.instanceId),L=!0,c?.kind==="card"&&c.id===k.instanceId&&(k.column!==void 0?O.add(k.column):k.slot!==void 0&&c.slot===void 0?P.add(k.slot):k.slot===c.slot&&(k.target?M.add(He(k.target)):q=!0))):k.type==="attach"?(v.add(k.instanceId),L=!0,c?.kind==="card"&&c.id===k.instanceId&&M.add(`c-${k.creatureId}`)):k.type==="attack"?(A.add(k.attackerId),L=!0,c?.kind==="unit"&&c.id===k.attackerId&&(c.pickLane?k.lane!==void 0&&E.add(k.lane):M.add(He(k.target)))):k.type==="activate-trap"?(h.add(k.column),L=!0):k.type==="move"&&(x.add(k.creatureId),c?.kind==="unit"&&!c.pickLane&&c.id===k.creatureId&&z.add(k.slot));let D=c?.kind==="unit"?o.board.find(k=>k.instanceId===c.id):void 0,K=c?.kind==="trap"?ee(t,a.human,c.column):void 0,$=c?.kind==="trap"&&h.has(c.column),w=i&&!m&&!L,C=a.flash;if(!C&&a.online&&t.winner===null&&e.online.peerAway()&&(C=e.online.connection().long),!C&&a.waiting&&(C="Enviando a jogada…"),!C)if(t.winner!==null)C="Fim de jogo.";else if(l)C=`${a.foe.the} atacou: decida sobre a sua armadilha.`;else if(t.pending&&t.active===a.human)C=`${a.foe.the} está decidindo se responde com uma armadilha...`;else if(!i)C=`${a.foe.turn}...`;else if(K)C=`${T(K.cardId).name}: clique em Ativar.`;else if(E.size>0)C="Por qual coluna atacar? As roxas têm armadilha.";else if(c?.kind==="card"){let k=o.hand.find(ae=>ae.instanceId===c.id),j=k?T(k.cardId):void 0,Y=j?.name??"a carta";j?.type==="energy"?C=`Escolha a criatura sua que vai receber ${Y}.`:j?.type==="trap"?C=`Escolha a coluna para armar ${Y}.`:P.size>0?(C=P.size===1&&P.has(oe)?`O meio da frente precisa ser ocupado: coloque ${Y} nele.`:`Escolha um espaço para ${Y}.`,[...P].some(ae=>j?.type==="creature"&&de(t,{owner:a.human,slot:ae,attackType:j.attackType}))&&(C+=" Se atacar da frente, joga moeda.")):C=q?`${Y} pronta. Clique em Jogar.`:`Escolha um alvo para ${Y}.`}else if(D){let k=o.board.filter(j=>z.has(j.slot)).length;C=cn(t,D,{attack:M.size>0,hero:M.has(`hero-${n}`),moves:z.size-k,swaps:k,needMiddle:m})}else if(m)C="O meio da frente está vazio. Leve uma criatura para lá antes de qualquer outra ação.";else{let k=f.some(Y=>Y.type==="attach"),j=x.size>0?" Sem cartas ou ataques (ainda dá para reposicionar).":" Sem jogadas restantes.";C=`Seu turno.${Qe(t)?" Primeiro turno: ainda sem energia.":k?" Dá para ligar energia.":""}${w?j:""}`}let V=k=>`<button class="slot lanepick" data-col="${R(k)}" data-act="lane" aria-label="Atacar pela ${he(R(k))}"></button>`,Q=k=>{let j=k===a.human,Y=new Map(t.players[k].board.map(s=>[s.slot,s])),ae=s=>{let u=s==="front"?0:N.frontSlots,d=s==="front"?N.frontSlots:N.backSlots,p=Array.from({length:d},(g,y)=>{let F=u+y,b=Y.get(F);if(b){let J=b.instanceId;return Br(e,b,{ready:j&&A.has(J)&&c?.kind!=="card",selected:c?.kind==="unit"&&c.id===J,target:M.has(`c-${J}`),spent:j&&i&&!A.has(J)&&!x.has(J),swap:j&&z.has(F),column:j&&O.has(R(F)),attacking:l&&t.pending?.attackerId===J,threatened:l&&t.pending?.target.kind==="creature"&&t.pending.target.id===J})}let I=`${s==="front"?"na frente":"na retaguarda"}, coluna ${ja[y]}`,S=`data-col="${R(F)}"`,B=j&&O.has(R(F))?" trapcol":"";return!j&&E.has(R(F))?V(F):j&&P.has(F)?`<button class="slot open" ${S} data-act="slot" data-slot="${F}" aria-label="Colocar ${I}"></button>`:j&&z.has(F)?`<button class="slot open move" ${S} data-act="slot" data-slot="${F}" aria-label="Mover para ${I}"></button>`:j&&m&&F===oe?`<span class="slot need${B}" ${S} aria-label="Meio da frente vazio"></span>`:`<span class="slot${B}" ${S}></span>`}).join("");return`<div class="row ${s}"><span class="rowlbl">${s==="front"?"Frente":"Trás"}</span>${p}</div>`},Ee=Ke.map(s=>Gr(e,t,s,{side:k,mine:j,placing:j&&O.has(s),lane:!j&&E.has(s),ready:j&&h.has(s),selected:j&&c?.kind==="trap"&&c.column===s})).join(""),Pe=`<div class="row traps ${j?"mine":"foe"}"><span></span>${Ee}</div>`,We=j?ae("front")+ae("back")+Pe:Pe+ae("back")+ae("front");return`<div class="board" data-side="${k}">${We}</div>`},re=o.hand.map(k=>{let j=T(k.cardId);return`<button class="${["card",`f-${j.faction}`,i?v.has(k.instanceId)?"playable":"unplayable":"",c?.kind==="card"&&c.id===k.instanceId?"selected":"",e.seen.has(k.instanceId)?"":"enter"].filter(Boolean).join(" ")}" data-act="hand" data-id="${k.instanceId}" data-card="${j.id}" data-seen="${k.instanceId}" aria-label="${H(on(j))}">${Ye(j)}</button>`}).join(""),Le=a.settings.yourDeck,Me=a.settings.foeDeck,ya=a.log.map(k=>`<div class="${k.kind==="head"?"hd":`ln d${k.depth}`}">${H(k.text)}</div>`).join(""),va=a.reveal?Ur(a.reveal):"",xe="";if(a.over&&t.winner!==null){let k=t.winner===a.human,j=t.winner==="draw";xe=`<div class="modal"><div class="dialog ${j?"":k?"win":"lose"}" role="dialog" aria-modal="true" aria-label="Fim de jogo">
+    <h2>${j?"Empate":k?"Vitória":"Derrota"}</h2>
+    <p>Turno ${t.turn}. Vida final: você ${o.hp}, ${a.foe.name.toLowerCase()} ${r.hp}.</p>
+      ${a.online&&e.online.peerAway()?`<p>${H(e.online.connection().long)}</p>`:a.online?.role==="guest"?"<p>Para jogar de novo, o dono da sala toca em Revanche.</p>":""}
+      <div class="actions">${a.online?a.online.role==="host"?'<button class="btn primary" data-act="rematch">Revanche</button>':"":'<button class="btn primary" data-act="again">Jogar de novo</button>'}<button class="btn" data-act="menu">${a.online?"Sair da sala":"Voltar ao início"}</button></div>
+  </div></div>`}a.online&&!xe&&e.online.closed()&&(xe=`<div class="modal"><div class="dialog" role="dialog" aria-modal="true" aria-label="Sala fechada">
+    <h2>Sala fechada</h2>
+    <p>O dono da sala encerrou a partida.</p>
+      <div class="actions"><button class="btn primary" data-act="menu">Voltar ao início</button></div>
+  </div></div>`);let Oe=(q?'<button class="btn primary" data-act="play">Jogar</button>':"")+($?'<button class="btn primary" data-act="activate">Ativar</button>':"")+(c?'<button class="btn quiet" data-act="cancel">Cancelar</button>':""),$a=i?'Encerrar<span class="long"> turno</span>':t.winner!==null?"Fim de jogo":t.active===a.human?"Aguarde":a.foe.turn,je="";if(i&&o.attachesLeft!==null){let k=Ha[Le].faction,j=o.attachesLeft>0?`${o.attachesLeft}/${t.config.energyPerTurn}`:"ligada";je+=`<span class="attaches f-${k} ${o.attachesLeft>0?"":"used"}" title="Energia ${j}">${ga[k]}<span class="word">Energia </span>${j}</span>`}if(i&&o.movesLeft!==null){let k=o.movesLeft>0?`${o.movesLeft}/${t.config.movesPerTurn}`:"usado";je+=`<span class="moves ${o.movesLeft>0?"":"used"}" title="Movimento ${k}"><span class="word">Movimento </span>${k}</span>`}return`<div class="game">
+  <header class="topbar">
+    <div class="brand">Arena de Cartas<small>${a.online?`Sala ${H(a.online.code)} · `:""}${H(X[Le].name)} contra ${H(X[Me].name)}</small></div>
+    <button class="chip only-narrow" data-act="panel">Detalhes</button>
+    ${a.online?`<span class="netchip ${e.online.connection().level}" role="status">${H(e.online.connection().short)}</span>`:`<button class="chip" data-act="fast" aria-pressed="${e.fast}">Bot rápido</button>`}
+    <button class="chip" data-act="quit">${e.confirmQuit?"Sair da partida?":"Menu"}</button>
+  </header>
+  <main class="table">
+    <section class="seat" aria-label="${a.foe.name}">
+      ${gt(a,r,{label:a.foe.name,deckKey:Me,target:M.has(`hero-${n}`),foe:!0})}
+      ${Q(n)}
+    </section>
+    <section class="mid" ${m?'data-need="middle"':""}>
+      <span class="turn">Turno ${t.turn}</span>
+      ${je}
+      <span class="status" role="status">${H(C)}</span>
+      <span class="btns">${Oe}<button class="btn ${q||$?"":"primary"} endturn ${w&&x.size===0?"pulse":""} ${m?"blocked":""}" data-act="end" ${m?'aria-disabled="true"':""} ${i?"":"disabled"}>${$a}</button></span>
+    </section>
+    <section class="seat" aria-label="Você">
+      ${gt(a,o,{label:"Você",deckKey:Le,target:M.has(`hero-${a.human}`),threatened:l&&t.pending?.target.kind==="hero",foe:!1})}
+      ${Q(a.human)}
+    </section>
+    <div class="hand" aria-label="Sua mão">${re}</div>
+  </main>
+  <aside class="panel ${e.panelOpen?"open":""}" aria-label="Detalhes e registro">
+    <h3>Carta <button class="chip only-narrow" data-act="close-panel">Fechar</button></h3>
+    <div class="inspect">${ln(e)}</div>
+    <h3>Registro</h3>
+    <div class="log">${ya}</div>
+  </aside>
+  ${e.panelOpen?'<div class="scrim" data-act="close-panel"></div>':""}
+  ${va}
+  ${l?Vr(t,a.human):""}
+  ${xe}
+</div>`}function Qr(e){let a=e.game;if(e.screen!=="game"||!a||a.state.winner!==null)return null;let{selection:t,state:n,human:o}=a,r=e.hover;if(t?.kind==="unit"){let i=_(n,t.id);return i?r?.kind==="slot"?{...i,slot:r.slot}:i:null}if(t?.kind==="card"){let i=n.players[o].hand.find(c=>c.instanceId===t.id),l=i?T(i.cardId):void 0,f=r?.kind==="slot"?r.slot:t.slot;return l?.type!=="creature"||f===void 0?null:{owner:o,slot:f,attackType:l.attackType,direction:l.direction}}return r?.kind==="creature"?_(n,r.id)??null:null}var yt=1300;function Jr(e,a={}){let t={screen:"start",filter:"all",settings:{yourDeck:"fire",foeDeck:"forest",botKind:"greedy",first:"you",seed:"",mode:ea()||Za()?"online":"bot",code:ea(),codeError:""},game:null,panelOpen:!1,fast:!1,inspect:null,hover:null,confirmQuit:!1,seen:new Set,token:0};e.innerHTML='<div id="view"></div><div id="fx" aria-hidden="true"></div>';let n=e.querySelector("#view"),o=e.querySelector("#fx"),r=0,i=0,l=s=>a.instant?Promise.resolve():new Promise(u=>window.setTimeout(u,s*(t.fast?.3:1)));function f(){n.querySelectorAll(".inreach, .lane, .aimed").forEach(y=>y.classList.remove("inreach","lane","aimed"));let s=Qr(t),u=t.game;if(!s||!u||!ke(s))return;let d=n.querySelector(`.board[data-side="${G(s.owner)}"]`);if(!d)return;d.dataset.aim=s.attackType,d.classList.add("aimed");let p=be(s.direction,s.slot),g=u.state.config.heroNeedsOpenLane?Lt(u.state,s):[];d.querySelectorAll("[data-col]").forEach(y=>{let F=Number(y.dataset.col);p.includes(F)&&y.classList.add("inreach"),g.includes(F)&&y.classList.add("lane")})}function c(){let s=n.querySelector(".hand")?.scrollLeft??0;n.innerHTML=t.screen==="start"?Nr(t):t.screen==="catalog"?Hr(t):t.screen==="lobby"?t.online.lobbyScreen():Kr(t);let u=n.querySelector(".hand");u&&(u.scrollLeft=s);let d=n.querySelector(".log");d&&(d.scrollTop=d.scrollHeight),n.querySelectorAll("[data-seen]").forEach(p=>t.seen.add(p.dataset.seen??"")),f()}function m(s){let u=t.game;if(!u)return;u.flash=s;let d=n.querySelector(".status");d&&(d.textContent=s),window.clearTimeout(r),r=window.setTimeout(()=>{t.game===u&&(u.flash="",c())},2800)}function v(s,u){for(let d of u){let p=s.format(d);if(!p)continue;let g=p.replace(/^\n+/,""),y=g.length-g.trimStart().length;s.log.push({kind:p.startsWith(`
+`)?"head":"line",depth:Math.min(2,Math.floor(y/2)),text:g.trim()})}s.log.length>400&&s.log.splice(0,s.log.length-400)}function A(s){let u=new Map;n.querySelectorAll("[data-ref]").forEach(p=>u.set(p.dataset.ref??"",p.getBoundingClientRect()));let d=new Map;for(let p of s){if(p.type!=="death")continue;let g=n.querySelector(`[data-ref="c-${p.creatureId}"]`);g&&d.set(p.creatureId,g.cloneNode(!0))}return{rects:u,ghosts:d}}function M(s,u){if(a.instant)return;let d=0,p=b=>n.querySelector(`[data-ref="${b}"]`),g=b=>p(He(b))?.getBoundingClientRect()??u.rects.get(He(b)),y=(b,I,S)=>{let B=g(b);B&&F(B,I,S)},F=(b,I,S)=>{let B=document.createElement("div");B.className=`float ${S}`,B.textContent=I,B.style.left=`${b.left+b.width/2}px`,B.style.top=`${b.top+b.height/2}px`,B.style.animationDelay=`${d}ms`,o.appendChild(B),window.setTimeout(()=>B.remove(),1500+d),d+=140};for(let b of s)switch(b.type){case"attack":{let I=p(`c-${b.attackerId}`),S=g(b.target);if(I&&S){let B=I.getBoundingClientRect();I.style.setProperty("--dx",`${S.left+S.width/2-(B.left+B.width/2)}px`),I.style.setProperty("--dy",`${S.top+S.height/2-(B.top+B.height/2)}px`),I.classList.add("strike"),window.setTimeout(()=>I.classList.remove("strike"),600)}break}case"damage":if(y(b.target,`-${b.amount}`,"dmg"),b.target.kind==="hero"){let I=p(He(b.target));I?.classList.add("hit"),window.setTimeout(()=>I?.classList.remove("hit"),450)}break;case"move":for(let I of[b.creatureId,b.swappedWith]){if(!I)continue;let S=p(`c-${I}`),B=u.rects.get(`c-${I}`);if(!S||!B||typeof S.animate!="function")continue;let J=S.getBoundingClientRect();S.animate([{transform:`translate(${B.left-J.left}px, ${B.top-J.top}px)`},{transform:"none"}],{duration:360,easing:"cubic-bezier(.2,.8,.3,1)"})}break;case"attach":{let I=T(b.cardId).faction;y({kind:"creature",id:b.creatureId},"+1 energia",`energy f-${I}`);break}case"trap":{let I=u.rects.get(`t-${b.player}-${b.column}`);I&&F(I,"Armadilha!","trapfx");break}case"cancel":y({kind:"creature",id:b.attackerId},"Anulado","buff");break;case"drain":{let I=T(b.cardId).faction;y({kind:"creature",id:b.creatureId},"-1 energia",`energy f-${I}`);break}case"search":{let I=T(b.cardIds[0]).faction,S=b.cardIds.length;y({kind:"hero",player:b.player},`+${S} ${S===1?"energia":"energias"}`,`energy f-${I}`);break}case"fatigue":y({kind:"hero",player:b.player},`-${b.damage}`,"dmg");break;case"heal":y(b.target,`+${b.amount}`,"heal");break;case"buff":y(b.target,`+${b.attack}/+${b.health}`,"buff");break;case"death":{let I=u.ghosts.get(b.creatureId),S=u.rects.get(`c-${b.creatureId}`);I&&S&&(I.removeAttribute("data-ref"),I.removeAttribute("data-act"),I.classList.remove("targetable","ready","selected","enter","strike","inreach"),I.classList.add("dying"),I.style.left=`${S.left}px`,I.style.top=`${S.top}px`,I.style.width=`${S.width}px`,I.style.height=`${S.height}px`,I.style.animationDelay=`${d}ms`,o.appendChild(I),window.setTimeout(()=>I.remove(),1e3+d));break}}}function P(s,u){if(s.online){s.selection=null,t.hover=null,s.online.act(u);return}let d=s.state,p=Ce(d,u);z(s,p,p.log.slice(d.log.length))}function z(s,u,d){let p=s.state,g=A(d);s.state=u,s.selection=null,s.flash="",t.hover=null,s.reveal=null,v(s,d);let y=d.find(S=>S.type==="trap");if(y?.type==="trap"){let S=y.player===s.human?"Sua armadilha agiu":`Armadilha ${s.foe.of}`;s.reveal={cardId:y.cardId,by:S}}let F=s.online&&d.find(S=>S.type==="play"&&S.player!==s.human);F&&!s.reveal&&(s.reveal={cardId:F.cardId,by:`${s.foe.name} joga`});let b=d.find(S=>S.type==="coin"),I=p.active===s.human;if(b?.type==="coin"){let S=I?"Sua moeda":`Moeda ${s.foe.of}`;s.reveal=s.reveal?{...s.reveal,coin:b.heads}:{by:S,coin:b.heads}}if(c(),M(d,g),b?.type==="coin"){let S=I?"seu ataque":`ataque ${s.foe.of}`;m(b.heads?`Cara: o ${S} acertou.`:`Coroa: o ${S} não teve efeito.`)}s.reveal&&x(s,s.reveal)}async function x(s,u){await l(yt),t.game===s&&s.reveal===u&&(s.reveal=null,c())}function O(s){s.finishing||(s.finishing=!0,window.setTimeout(()=>{t.game===s&&(s.over=!0,c())},a.instant?0:900))}async function h(s){let u=t.token,d=()=>t.game===s&&t.token===u;for(s.busy=!0,c();d()&&s.state.winner===null&&Be(s.state)!==s.human;){if(await l(s.reveal?yt:600),!d())return;let p=s.bot.chooseAction(s.state);if(p.type==="play-card"){let g=s.state.players[s.state.active].hand.find(y=>y.instanceId===p.instanceId);if(g&&T(g.cardId).type!=="trap"){if(s.reveal={cardId:g.cardId,by:"Bot joga"},c(),await l(900),!d())return;s.reveal=null}}P(s,p)}d()&&(s.busy=!1,c(),s.state.winner!==null&&O(s))}function E(s){s.state.winner!==null?O(s):!s.online&&Be(s.state)!==s.human&&h(s)}function q(){let s=t.settings,u=Number(s.seed),d=s.seed.trim()!==""&&Number.isFinite(u)?Math.trunc(u):Math.floor(Math.random()*1e6),p=s.first==="you"?0:s.first==="bot"?1:new La(d^1515870811).int(2),g=X[s.yourDeck].cards,y=X[s.foeDeck].cards;L(dt({decks:p===0?[g,y]:[y,g],seed:d}),p,d)}function L(s,u,d){let p=t.settings;D({state:s,human:u,bot:p.botKind==="greedy"?Er(d+7):tr(d+7),settings:{...p}})}function D({state:s,human:u,bot:d,settings:p,online:g}){let y=g?qr:Sr,F=u===0?["Você",y.name]:[y.name,"Você"],b={state:s,human:u,bot:d,online:g,foe:y,waiting:!1,followUp:null,settings:p,format:wr({labels:F,secretTraps:G(u)}),log:[],selection:null,flash:"",busy:!1,reveal:null,finishing:!1,over:!1};return v(b,s.log),t.token++,t.seen=new Set,t.inspect=null,t.hover=null,t.panelOpen=!1,t.confirmQuit=!1,t.game=b,t.screen="game",c(),s.winner!==null?O(b):!g&&Be(s)!==u&&h(b),b}function K(){t.online.leave(),t.settings.code="",t.token++,t.game=null,t.screen="start",t.panelOpen=!1,t.confirmQuit=!1,c()}function $(s,u){let d=s.selection;if(d)return Z(s.state).find(p=>d.kind==="card"&&p.type==="play-card"&&p.instanceId===d.id&&p.slot===d.slot&&p.target!==void 0&&Ve(p.target,u)||d.kind==="card"&&p.type==="attach"&&p.instanceId===d.id&&u.kind==="creature"&&p.creatureId===u.id||d.kind==="unit"&&p.type==="attack"&&p.attackerId===d.id&&Ve(p.target,u))}function w(s){let u=s.selection;if(u?.kind!=="card")return null;let d=s.state.players[s.human].hand.find(p=>p.instanceId===u.id);return d&&T(d.cardId).type==="energy"?d.instanceId:null}function C(s,u){let d=s.selection,p=w(s);return p!==null?u.kind==="creature"?fe(s.state,{type:"attach",instanceId:p,creatureId:u.id}):"Energia só pode ser ligada numa criatura sua.":d?.kind!=="unit"?null:fe(s.state,{type:"attack",attackerId:d.id,target:u})}function V(s){let u=s.selection;if(u?.kind!=="card"||!W(s))return;let d=Z(s.state).find(p=>p.type==="play-card"&&p.instanceId===u.id&&p.slot===u.slot&&p.column===void 0&&!p.target);d&&(P(s,d),E(s))}function Q(s,u){let d=s.selection;if(!W(s))return;if(d?.kind==="unit"){let y=Z(s.state).find(F=>F.type==="move"&&F.creatureId===d.id&&F.slot===u);y&&P(s,y);return}if(d?.kind!=="card"||d.slot!==void 0)return;let p=Z(s.state).filter(y=>y.type==="play-card"&&y.instanceId===d.id&&y.slot===u),g=p.find(y=>y.type==="play-card"&&!y.target);g?(P(s,g),E(s)):p.length>0&&(s.selection={kind:"card",id:d.id,slot:u},t.hover=null,c())}function re(s,u){let d=s.state.players[s.human],p=d.hand.find(y=>y.instanceId===u);if(!p)return"Essa carta não está na sua mão.";let g=T(p.cardId);if(g.type==="energy"&&Qe(s.state))return _a;if(g.type!=="creature"&&le(d))return`O meio da frente está vazio. Preencha-o antes de ${{energy:"ligar energia",spell:"jogar feitiços",trap:"armar armadilhas"}[g.type]}.`;if(g.type==="trap")return"Suas três colunas já têm armadilha.";if(g.type==="spell"){let y=fe(s.state,{type:"play-card",instanceId:u});if(y===_t)return y}return g.type==="energy"?d.attachesLeft!==null&&d.attachesLeft<=0?Ft:d.board.length===0?"Você ainda não tem criatura em campo para receber a energia.":"Nenhuma criatura sua precisa dessa energia agora.":g.type==="creature"&&d.board.length>=N.maxBoard?"Seu campo está cheio.":`${g.name} não tem um alvo válido agora.`}function Le(s,u){if(!W(s)){m(s.waiting?"Aguarde a jogada chegar.":`Aguarde o turno ${s.foe.of}.`);return}let d=Z(s.state),p=d.some(y=>(y.type==="play-card"||y.type==="attach")&&y.instanceId===u),g=d.some(y=>y.type==="play-card"&&y.instanceId===u&&y.slot===void 0&&y.column===void 0&&!y.target);if(s.selection?.kind==="card"&&s.selection.id===u){g?V(s):(s.selection=null,c());return}if(!p){s.selection=null,c(),m(re(s,u));return}s.selection={kind:"card",id:u},c()}function Me(s,u){if(s.online&&s.waiting){s.followUp=u;return}let d=Z(s.state).find(p=>p.type==="attach"&&p.creatureId===u);d?.type==="attach"&&(s.selection={kind:"card",id:d.instanceId},c())}function ya(s,u,d){let p=s.selection;if(p?.kind!=="card"||u!==s.human)return!1;let g=Z(s.state).find(y=>y.type==="play-card"&&y.instanceId===p.id&&y.column===d);return g?(P(s,g),E(s),!0):!1}function va(s,u,d){let p=s.selection;if(p?.kind!=="unit"||!p.pickLane||u===s.human)return!1;let g=Z(s.state).find(y=>y.type==="attack"&&y.attackerId===p.id&&y.lane===d);return g?(P(s,g),E(s),!0):!1}function xe(s,u){let d=u.closest(".board [data-col]"),p=d?.closest(".board");if(!d||!p||!W(s))return!1;let g=p.dataset.side==="1"?1:0,y=Number(d.dataset.col);return ya(s,g,y)||va(s,g,y)}function Oe(s,u){P(s,{type:"activate-trap",column:u}),E(s)}function $a(s,u,d){let p=ee(s.state,u,d);if(!p)return;if(u!==s.human){m(`Armadilha ${s.foe.of} na ${he(d)}, virada para baixo. Ela só aparece quando agir.`);return}let g=T(p.cardId);if(!W(s)){m(`${g.name}. ${g.text}`);return}let y=s.selection;if(y?.kind==="trap"&&y.column===d){Oe(s,d);return}let F=fe(s.state,{type:"activate-trap",column:d});s.selection=F===null?{kind:"trap",column:d}:null,c(),F!==null&&m(F===Pt?`${g.name} dispara sozinha. ${g.text}`:`${g.name}: ${F}`)}function je(s,u){let d={kind:"creature",id:u};if(W(s)){let I=$(s,d);if(I){P(s,I),I.type==="attach"&&Me(s,I.creatureId),E(s);return}}let p=_(s.state,u);if(!p)return;let g=T(p.cardId);if(p.owner===s.human&&W(s)){if(w(s)!==null){m(C(s,d)??"Esse não é um alvo válido.");return}let I=s.selection;if(I?.kind==="unit"&&I.id===u){s.selection=null,c();return}let S=Z(s.state);if(I?.kind==="unit"&&!I.pickLane){let B=S.find(J=>J.type==="move"&&J.creatureId===I.id&&J.slot===p.slot);if(B){P(s,B);return}}S.some(B=>B.type==="attack"&&B.attackerId===u||B.type==="move"&&B.creatureId===u)?(s.selection={kind:"unit",id:u},c()):(s.selection=null,c(),m(cn(s.state,p,{attack:!1,hero:!1,moves:0,swaps:0,needMiddle:!1})));return}let y=W(s)?C(s,d):null;if(y){m(y);return}let F=g.text?` ${g.text}`:"",b=`${se[p.attackType]}, ${sa(qe[p.direction])}`;m(`${g.name} ${p.attack}/${p.health}: ${sa(b)}.${F}`)}function k(s,u){let d={kind:"hero",player:u==="1"?1:0};if(!W(s))return;let p=s.selection;if(p?.kind==="unit"&&p.pickLane){m(`Clique numa das colunas marcadas no campo ${s.foe.of}.`);return}let g=$(s,d);if(g?.type==="attack"){let{attackerId:y}=g,F=Z(s.state).flatMap(b=>b.type==="attack"&&b.attackerId===y&&b.lane!==void 0?[b.lane]:[]);if(F.length>1&&F.some(b=>ee(s.state,d.player,b))){s.selection={kind:"unit",id:y,pickLane:!0},c();return}g={type:"attack",attackerId:y,target:d}}g?(P(s,g),E(s)):s.selection&&m(C(s,d)??"Esse não é um alvo válido.")}function j(s){if(!(s.target instanceof Element)||t.game&&xe(t.game,s.target))return;let u=s.target.closest("[data-act]");if(!u)return;let d=u.dataset.act,p=u.dataset.id??"",g=t.game;switch(d){case"start":case"again":q();return;case"catalog":t.screen="catalog",c();return;case"back":t.screen="start",c();return;case"menu":K();return;case"host":t.online.host();return;case"join":t.online.join();return;case"resume-host":t.online.resumeHost();return;case"resume-guest":t.online.resumeGuest();return;case"share":t.online.share();return;case"copy":t.online.copy();return;case"leave":K();return;case"rematch":t.online.rematch();return;case"filter":p in Ca&&(t.filter=p),c();return}if(g)switch(d){case"respond":Sa(g)&&Oe(g,g.state.pending.column);return;case"pass":Sa(g)&&(P(g,{type:"pass"}),E(g));return;case"activate":W(g)&&g.selection?.kind==="trap"&&Oe(g,g.selection.column);return;case"trap":$a(g,u.dataset.side==="1"?1:0,Number(u.dataset.col));return;case"hand":Le(g,p);return;case"creature":je(g,p);return;case"slot":Q(g,Number(u.dataset.slot));return;case"hero":k(g,p);return;case"play":V(g);return;case"cancel":g.selection=null,c();return;case"end":if(W(g)){let y=fe(g.state,{type:"end-turn"});if(y){m(y);return}P(g,{type:"end-turn"}),E(g)}return;case"panel":t.panelOpen=!0,c();return;case"close-panel":t.panelOpen=!1,c();return;case"fast":t.fast=!t.fast,c();return;case"quit":if(g.over||t.confirmQuit){K();return}t.confirmQuit=!0,c(),window.clearTimeout(i),i=window.setTimeout(()=>{t.confirmQuit=!1,t.game===g&&t.screen==="game"&&c()},3e3);return}}function Y(s){let u=s.target;if(!(u instanceof HTMLInputElement)||u.type!=="radio")return;let{name:d,value:p}=u,g=t.settings;if(d==="mode"&&(p==="bot"||p==="online")){g.mode=p,c();return}d==="yourDeck"&&ht(p)?g.yourDeck=p:d==="foeDeck"&&ht(p)?g.foeDeck=p:d==="botKind"&&(p==="greedy"||p==="random")?g.botKind=p:d==="first"&&(p==="you"||p==="bot"||p==="random")&&(g.first=p)}function ae(s){let u=s.target;u instanceof HTMLInputElement&&u.id==="seed"&&(t.settings.seed=u.value),u instanceof HTMLInputElement&&u.id==="room-code"&&(t.settings.code=u.value)}function Ee(s){if(t.screen!=="game"||!(s.target instanceof Element))return;let u=s.target.closest(".slot.open"),d=s.target.closest("[data-creature]");t.hover=u?{kind:"slot",slot:Number(u.dataset.slot)}:d?{kind:"creature",id:d.dataset.creature??""}:null,f();let p=s.target.closest("[data-card]"),g=p?.dataset.card;if(!p||!g)return;t.inspect={cardId:g,creatureId:p.dataset.creature};let y=n.querySelector(".inspect");y&&(y.innerHTML=ln(t))}function Pe(s){if(s.key==="Enter"&&s.target instanceof HTMLInputElement&&s.target.id==="room-code"){t.online.join();return}if(s.key!=="Escape")return;if(t.panelOpen){t.panelOpen=!1,c();return}let u=t.game;u?.selection&&(u.selection=null,c())}function We(){let s=ea();!s||t.screen!=="start"&&t.screen!=="catalog"||(t.settings.mode="online",t.settings.code=s,t.settings.codeError="",t.screen="start",c())}return t.online=et({engine:{newMatch(s,u){let d=[s,Object.hasOwn(X,u)?u:"forest"],p=crypto.getRandomValues(new Uint32Array(2)),g=p[1]%2;return g===1&&d.reverse(),{state:dt({decks:d.map(y=>X[y].cards),seed:p[0]}),human:g,decks:d}},actingPlayer:Be,validate:fe,apply:Ce},app:{settings:t.settings,render:c,screen:()=>t.screen,showLobby(){t.token++,t.game=null,t.screen="lobby",c()},openGame({state:s,human:u,decks:d,online:p}){return D({state:s,human:u,online:p,settings:{...t.settings,yourDeck:d[u],foeDeck:d[G(u)]}})},update(s,u,d){if(!s||t.game!==s)return;z(s,u,d),u.winner!==null&&O(s);let p=s.followUp;p&&!s.waiting&&(s.followUp=null,W(s)&&Me(s,p))},flash:m}}),e.addEventListener("click",j),e.addEventListener("change",Y),e.addEventListener("input",ae),e.addEventListener("mouseover",Ee),e.addEventListener("focusin",Ee),document.addEventListener("keydown",Pe),window.addEventListener("hashchange",We),c(),a.start&&L(a.start.state,a.start.human??0,0),()=>{t.token++,t.online.leave({keep:!0}),window.clearTimeout(r),window.clearTimeout(i),e.removeEventListener("click",j),e.removeEventListener("change",Y),e.removeEventListener("input",ae),e.removeEventListener("mouseover",Ee),e.removeEventListener("focusin",Ee),document.removeEventListener("keydown",Pe),window.removeEventListener("hashchange",We),e.innerHTML=""}}var vt=typeof document>"u"?null:document.getElementById("app");vt&&Jr(vt);})();
+
+</script>
+</body>
+</html>
